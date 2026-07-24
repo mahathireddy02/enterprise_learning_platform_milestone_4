@@ -1,0 +1,42 @@
+# Maven/Java
+**/target/
+**/*.class
+**/*.jar
+**/*.war
+**/*.nar
+**/*.ear
+**/*.zip
+**/*.tar.gz
+**/*.rar
+
+# Node / Angular
+**/node_modules/
+**/.angular/
+**/dist/
+**/tmp/
+**/out-tsc/
+**/bazel-out/
+
+# IDEs & Editors
+.idea/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+*.launch
+*.sublime-workspace
+.vscode/
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+# Local Environment Variables & Secrets
+**/*.env
+**/*.env.local
+**/application-local.properties
+
+# System files
+.DS_Store
+Thumbs.db
