@@ -50,8 +50,11 @@ import { ThemeService } from '../../../core/services/theme.service';
         </div>
 
         <div class="user-profile">
-          <span class="user-role-badge">{{ role() }}</span>
-          <span class="user-email">{{ email() }}</span>
+          <div class="header-avatar">{{ getInitials(email()) }}</div>
+          <div class="user-profile-info">
+            <span class="user-role-badge">{{ role() }}</span>
+            <span class="user-email">{{ email() }}</span>
+          </div>
         </div>
         <button class="logout-btn" (click)="onLogout()" aria-label="Sign out of system">
           <svg class="logout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -68,7 +71,7 @@ import { ThemeService } from '../../../core/services/theme.service';
     .header {
       background-color: var(--bg-card);
       border-bottom: 2px solid var(--border-color);
-      height: 70px;
+      height: 77px;
       padding: 0 32px;
       display: flex;
       align-items: center;
@@ -92,30 +95,53 @@ import { ThemeService } from '../../../core/services/theme.service';
       display: flex;
       align-items: center;
       gap: 12px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 6px 14px;
-      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      padding: 6px 14px 6px 8px;
+      border-radius: 30px;
       transition: all 0.3s ease;
       
       &:hover {
-        background: rgba(255, 255, 255, 0.1);
-        border-color: rgba(234, 88, 12, 0.3);
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(234, 88, 12, 0.25);
+        box-shadow: 0 0 10px rgba(234, 88, 12, 0.15);
       }
+    }
+    .header-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary-accent), var(--secondary-light));
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: 'Outfit', sans-serif;
+      box-shadow: 0 0 8px rgba(234, 88, 12, 0.4);
+      flex-shrink: 0;
+    }
+    .user-profile-info {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
     }
     .user-role-badge {
       background-color: rgba(234, 88, 12, 0.15);
       color: var(--primary-light);
       border: 1px solid rgba(234, 88, 12, 0.3);
-      padding: 4px 10px;
+      padding: 2px 8px;
       border-radius: 9999px;
-      font-size: 11px;
+      font-size: 9px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
+      line-height: 1.2;
     }
     .user-email {
-      font-size: 13px;
+      font-size: 12px;
       color: var(--text-secondary);
       font-weight: 500;
     }
@@ -290,5 +316,18 @@ export class HeaderComponent {
 
   toggleTheme() {
     this.themeService.toggleTheme();
+  }
+
+  getInitials(email: string | undefined): string {
+    if (!email) return 'EE';
+    const namePart = email.split('@')[0];
+    if (namePart.includes('.')) {
+      return namePart.split('.')
+        .map(part => part.charAt(0))
+        .join('')
+        .toUpperCase()
+        .substring(0, 2);
+    }
+    return namePart.substring(0, 2).toUpperCase();
   }
 }

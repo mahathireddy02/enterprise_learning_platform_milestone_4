@@ -142,6 +142,10 @@ export class LearningService {
     return this.http.get<Enrollment[]>(`${this.baseUrl}/employees/${employeeId}/enrollments`);
   }
 
+  getEnrollmentsByCourse(courseId: string): Observable<Enrollment[]> {
+    return this.http.get<Enrollment[]>(`${this.baseUrl}/courses/${courseId}/enrollments`);
+  }
+
   enroll(employeeId: string, courseId: string | null, learningPathId: string | null): Observable<Enrollment> {
     return this.http.post<Enrollment>(`${this.baseUrl}/employees/${employeeId}/enrollments`, {
       courseId,
@@ -167,5 +171,36 @@ export class LearningService {
 
   getLearningPathProgress(employeeId: string, pathId: string): Observable<{ progressPercent: number }> {
     return this.http.get<{ progressPercent: number }>(`${this.baseUrl}/employees/${employeeId}/learning-paths/${pathId}/progress`);
+  }
+
+  // --- Modules ---
+  getModulesByCourse(courseId: string): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/courses/${courseId}/modules`);
+  }
+
+  completeModule(employeeId: string, moduleId: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/employees/${employeeId}/modules/${moduleId}/complete`, {});
+  }
+
+  getCompletedModuleIds(employeeId: string, courseId: string): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/employees/${employeeId}/courses/${courseId}/completed-modules`);
+  }
+
+  // --- Certificates ---
+  getCertificatesByEmployee(employeeId: string): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/certificates/employee/${employeeId}`);
+  }
+
+  getCertificateById(id: string): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/certificates/${id}`);
+  }
+
+  downloadCertificatePdf(id: string): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/certificates/${id}/download`, { responseType: 'blob' });
+  }
+
+  // --- Employee Details fallback ---
+  getEmployeeDetails(employeeId: string): Observable<any> {
+    return this.http.get<any>(`http://localhost:8081/api/v1/employees/${employeeId}`);
   }
 }

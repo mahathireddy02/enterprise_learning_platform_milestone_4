@@ -27,6 +27,12 @@ public class Assessment {
     @Column(name = "taken_at", nullable = false, updatable = false)
     private Instant takenAt = Instant.now();
 
+    @Column(nullable = false)
+    private Boolean verified = false;
+
+    @Column(name = "verified_by")
+    private String verifiedBy;
+
     // Default Constructor
     public Assessment() {}
 
@@ -77,5 +83,21 @@ public class Assessment {
 
     public void setTakenAt(Instant takenAt) {
         this.takenAt = takenAt;
+    }
+
+    public Boolean getVerified() {
+        return verified;
+    }
+
+    public void setVerified(Boolean verified) {
+        this.verified = verified;
+    }
+
+    public String getVerifiedBy() {
+        return verifiedBy;
+    }
+
+    public void setVerifiedBy(String verifiedBy) {
+        this.verifiedBy = verifiedBy;
     }
 }

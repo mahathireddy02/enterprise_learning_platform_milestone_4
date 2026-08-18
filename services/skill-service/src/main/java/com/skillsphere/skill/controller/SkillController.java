@@ -47,6 +47,35 @@ public class SkillController {
         return ResponseEntity.ok(skillService.getEmployeeSkills(id));
     }
 
+    @GetMapping("/skills/{id}")
+    public ResponseEntity<SkillDTO> getSkillById(@PathVariable UUID id) {
+        return ResponseEntity.ok(skillService.getSkillById(id));
+    }
+
+    @PutMapping("/skills/{id}")
+    public ResponseEntity<SkillDTO> updateSkill(@PathVariable UUID id, @Valid @RequestBody SkillDTO dto) {
+        return ResponseEntity.ok(skillService.updateSkill(id, dto));
+    }
+
+    @DeleteMapping("/skills/{id}")
+    public ResponseEntity<Void> deleteSkill(@PathVariable UUID id) {
+        skillService.deleteSkill(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/employees/{id}/skills/{skillId}")
+    public ResponseEntity<Void> unmapEmployeeSkill(@PathVariable UUID id, @PathVariable UUID skillId) {
+        skillService.unmapEmployeeSkill(id, skillId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/employees/{id}/skills/{skillId}/verify")
+    public ResponseEntity<EmployeeSkillDTO> verifyEmployeeSkill(
+            @PathVariable UUID id,
+            @PathVariable UUID skillId) {
+        return ResponseEntity.ok(skillService.verifyEmployeeSkill(id, skillId));
+    }
+
     @GetMapping("/skills/{skillId}/employees")
     public ResponseEntity<List<SkillEmployeeDTO>> getEmployeesWithSkill(@PathVariable UUID skillId) {
         return ResponseEntity.ok(skillService.getEmployeesWithSkill(skillId));

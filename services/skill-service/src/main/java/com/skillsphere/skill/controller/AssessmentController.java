@@ -32,4 +32,14 @@ public class AssessmentController {
     public ResponseEntity<List<AssessmentDTO>> getAssessments(@PathVariable UUID id) {
         return ResponseEntity.ok(assessmentService.getAssessments(id));
     }
+
+    @PostMapping("/{assessmentId}/verify")
+    public ResponseEntity<AssessmentDTO> verifyAssessment(
+            @PathVariable UUID id,
+            @PathVariable UUID assessmentId,
+            org.springframework.security.core.Authentication authentication) {
+        String assessor = authentication != null ? authentication.getName() : "Assessor";
+        AssessmentDTO verified = assessmentService.verifyAssessment(id, assessmentId, assessor);
+        return ResponseEntity.ok(verified);
+    }
 }

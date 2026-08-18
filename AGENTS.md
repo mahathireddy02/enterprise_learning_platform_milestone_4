@@ -1,11 +1,11 @@
-# AGENTS.md — SkillSphere Nexus
+# AGENTS.md — Enterprise Learning Platform with Skill and Career Guidance System
 
 This file is the source of truth for any AI coding agent (Claude Code, Cursor, etc.)
 working on this repository. Read this fully before writing code in any microservice.
 
 ## 1. What we're building
 
-SkillSphere Nexus is an internal Employee Learning, Certification & Career
+Enterprise Learning Platform with Skill and Career Guidance System is an internal Employee Learning, Certification & Career
 Development platform, built as 4 independent Spring Boot microservices, each
 with its own Angular module/screen, sharing one PostgreSQL database (separate
 schema per service) and one JWT-based auth mechanism.

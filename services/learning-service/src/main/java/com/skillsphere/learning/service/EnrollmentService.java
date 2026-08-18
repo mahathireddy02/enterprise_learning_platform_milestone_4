@@ -16,10 +16,15 @@ import com.skillsphere.learning.repository.CourseRepository;
 import com.skillsphere.learning.repository.EnrollmentRepository;
 import com.skillsphere.learning.repository.LearningPathRepository;
 import com.skillsphere.learning.repository.LearningPathProgressRepository;
+import com.skillsphere.learning.client.CertificationServiceClient;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,25 +34,34 @@ import java.util.stream.Collectors;
 @Service
 public class EnrollmentService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(EnrollmentService.class);
+
     private final EnrollmentRepository enrollmentRepository;
     private final CourseRepository courseRepository;
     private final LearningPathRepository learningPathRepository;
     private final LearningPathProgressRepository learningPathProgressRepository;
     private final SkillServiceClient skillServiceClient;
+    private final CertificationServiceClient certificationServiceClient;
+    private final CourseCertificateService courseCertificateService;
 
     public EnrollmentService(EnrollmentRepository enrollmentRepository,
                              CourseRepository courseRepository,
                              LearningPathRepository learningPathRepository,
                              LearningPathProgressRepository learningPathProgressRepository,
-                             SkillServiceClient skillServiceClient) {
+                             SkillServiceClient skillServiceClient,
+                             CertificationServiceClient certificationServiceClient,
+                             @org.springframework.context.annotation.Lazy CourseCertificateService courseCertificateService) {
         this.enrollmentRepository = enrollmentRepository;
         this.courseRepository = courseRepository;
         this.learningPathRepository = learningPathRepository;
         this.learningPathProgressRepository = learningPathProgressRepository;
         this.skillServiceClient = skillServiceClient;
+        this.certificationServiceClient = certificationServiceClient;
+        this.courseCertificateService = courseCertificateService;
     }
 
     public List<EnrollmentDTO> getEnrollmentsByEmployee(UUID employeeId) {
+        verifyEmployeeAccess(employeeId);
         if (!skillServiceClient.employeeExists(employeeId)) {
             throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
         }
@@ -58,6 +72,7 @@ public class EnrollmentService {
 
     @Transactional
     public EnrollmentDTO createEnrollment(UUID employeeId, CourseEnrollmentRequest request) {
+        verifyEmployeeAccess(employeeId);
         if (!skillServiceClient.employeeExists(employeeId)) {
             throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
         }
@@ -96,6 +111,22 @@ public class EnrollmentService {
                         throw new DuplicateResourceException("Employee is already enrolled in this learning path");
                     });
 
+            // Automatically enroll employee in all courses of the learning path (if not already enrolled)
+            for (LearningPathCourse lpc : path.getLearningPathCourses()) {
+                java.util.Optional<Enrollment> existingCourseEnrollment = enrollmentRepository.findByEmployeeIdAndCourseId(employeeId, lpc.getCourseId());
+                if (existingCourseEnrollment.isEmpty()) {
+                    Enrollment courseEnrollment = new Enrollment();
+                    courseEnrollment.setEmployeeId(employeeId);
+                    courseEnrollment.setCourseId(lpc.getCourseId());
+                    courseEnrollment.setCourse(lpc.getCourse());
+                    courseEnrollment.setStatus(EnrollmentStatus.ENROLLED);
+                    courseEnrollment.setProgressPercent(0);
+                    courseEnrollment.setEnrolledAt(Instant.now());
+                    courseEnrollment.setUpdatedAt(Instant.now());
+                    enrollmentRepository.save(courseEnrollment);
+                }
+            }
+
             enrollment.setLearningPathId(request.learningPathId());
             enrollment.setLearningPath(path);
         }
@@ -108,6 +139,9 @@ public class EnrollmentService {
     public EnrollmentDTO updateProgress(UUID id, int progressPercent) {
         Enrollment enrollment = enrollmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Enrollment not found with id: " + id));
+        verifyEmployeeAccess(enrollment.getEmployeeId());
+
+        EnrollmentStatus prevStatus = enrollment.getStatus();
 
         enrollment.setProgressPercent(progressPercent);
         enrollment.setUpdatedAt(Instant.now());
@@ -130,6 +164,11 @@ public class EnrollmentService {
             recalculateLearningPathsProgress(saved.getEmployeeId(), saved.getCourseId());
         }
 
+        if (prevStatus != EnrollmentStatus.COMPLETED && saved.getStatus() == EnrollmentStatus.COMPLETED) {
+            courseCertificateService.generateCertificate(saved);
+            triggerCertificationRegistration(saved);
+        }
+
         return mapToDTO(saved);
     }
 
@@ -137,6 +176,11 @@ public class EnrollmentService {
     public EnrollmentDTO completeEnrollment(UUID id, CompleteEnrollmentRequest request) {
         Enrollment enrollment = enrollmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Enrollment not found with id: " + id));
+        verifyEmployeeAccess(enrollment.getEmployeeId());
+
+        if (request.finalScore() < 70) {
+            throw new IllegalArgumentException("Cannot complete course with a failing score. Passing score is 70%.");
+        }
 
         enrollment.setProgressPercent(100);
         enrollment.setStatus(EnrollmentStatus.COMPLETED);
@@ -151,11 +195,15 @@ public class EnrollmentService {
             recalculateLearningPathsProgress(saved.getEmployeeId(), saved.getCourseId());
         }
 
+        courseCertificateService.generateCertificate(saved);
+        triggerCertificationRegistration(saved);
+
         return mapToDTO(saved);
     }
 
     @Transactional
     public int calculatePathProgress(UUID employeeId, UUID pathId) {
+        verifyEmployeeAccess(employeeId);
         LearningPath path = learningPathRepository.findById(pathId)
                 .orElseThrow(() -> new ResourceNotFoundException("Learning path not found with id: " + pathId));
 
@@ -170,12 +218,22 @@ public class EnrollmentService {
                 .collect(Collectors.toList());
 
         List<Enrollment> enrollments = enrollmentRepository.findByEmployeeId(employeeId);
-        long completedCount = enrollments.stream()
-                .filter(e -> e.getCourseId() != null && courseIds.contains(e.getCourseId()))
-                .filter(e -> e.getStatus() == EnrollmentStatus.COMPLETED)
-                .count();
+        int totalProgress = 0;
+        for (UUID cid : courseIds) {
+            Enrollment courseEnrollment = enrollments.stream()
+                    .filter(e -> e.getCourseId() != null && e.getCourseId().equals(cid))
+                    .findFirst()
+                    .orElse(null);
+            if (courseEnrollment != null) {
+                if (courseEnrollment.getStatus() == EnrollmentStatus.COMPLETED) {
+                    totalProgress += 100;
+                } else {
+                    totalProgress += courseEnrollment.getProgressPercent();
+                }
+            }
+        }
 
-        int progressPercent = (int) ((completedCount * 100) / courseIds.size());
+        int progressPercent = totalProgress / courseIds.size();
         savePathProgress(employeeId, pathId, progressPercent);
         return progressPercent;
     }
@@ -205,6 +263,7 @@ public class EnrollmentService {
     }
 
     public Map<String, Object> getDashboardStats(UUID employeeId) {
+        verifyEmployeeAccess(employeeId);
         if (!skillServiceClient.employeeExists(employeeId)) {
             throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
         }
@@ -218,6 +277,73 @@ public class EnrollmentService {
         stats.put("completedCoursesCount", completedCourses);
         stats.put("completedLearningPathsCount", completedPaths);
         return stats;
+    }
+
+    public List<EnrollmentDTO> getEnrollmentsByCourse(UUID courseId) {
+        return enrollmentRepository.findByCourseId(courseId).stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public void deleteLearningDataByEmployeeId(UUID employeeId) {
+        enrollmentRepository.deleteByEmployeeId(employeeId);
+        learningPathProgressRepository.deleteByEmployeeId(employeeId);
+    }
+
+    public void verifyEmployeeAccess(UUID employeeId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+            boolean isAdminOrManager = auth.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") 
+                            || a.getAuthority().equals("ROLE_HR_MANAGER") 
+                            || a.getAuthority().equals("ROLE_TRAINING_MANAGER"));
+            
+            if (!isAdminOrManager) {
+                java.util.Map<String, Object> emp = skillServiceClient.getEmployee(employeeId);
+                if (emp == null) {
+                    throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
+                }
+                String email = (String) emp.get("email");
+                String callerEmail = auth.getName();
+                if (email == null || !email.equalsIgnoreCase(callerEmail)) {
+                    throw new org.springframework.security.access.AccessDeniedException("Access Denied: You do not have permission to access data for employee " + employeeId);
+                }
+            }
+        }
+    }
+
+    private void triggerCertificationRegistration(Enrollment enrollment) {
+        if (enrollment.getCourseId() != null && enrollment.getStatus() == EnrollmentStatus.COMPLETED) {
+            try {
+                java.util.List<java.util.Map<String, Object>> certs = certificationServiceClient.getCertificationsByCourse(enrollment.getCourseId());
+                if (certs != null && !certs.isEmpty()) {
+                    LocalDate completionDate = enrollment.getCompletedAt() != null 
+                            ? LocalDate.ofInstant(enrollment.getCompletedAt(), ZoneId.systemDefault())
+                            : LocalDate.now();
+
+                    for (java.util.Map<String, Object> cert : certs) {
+                        String certIdStr = (String) cert.get("id");
+                        if (certIdStr != null) {
+                            UUID certId = UUID.fromString(certIdStr);
+                            boolean registered = certificationServiceClient.registerEmployeeCertification(
+                                    enrollment.getEmployeeId(), 
+                                    certId, 
+                                    completionDate
+                            );
+                            if (registered) {
+                                log.info("Successfully registered certification {} for employee {}", certId, enrollment.getEmployeeId());
+                            } else {
+                                log.warn("Failed to register certification {} for employee {}", certId, enrollment.getEmployeeId());
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.error("Error occurred while automatically registering certification for completed enrollment {}: {}", 
+                        enrollment.getId(), e.getMessage(), e);
+            }
+        }
     }
 
     private EnrollmentDTO mapToDTO(Enrollment e) {

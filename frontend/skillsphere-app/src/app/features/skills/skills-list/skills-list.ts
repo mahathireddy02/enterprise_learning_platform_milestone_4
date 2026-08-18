@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { EmployeeService } from '../employee.service';
 import { AuthService } from '../../../core/auth.service';
+import { NotificationService } from '../../../core/services/notification.service';
 import { SidebarComponent } from '../../../shared/layout/sidebar/sidebar';
 import { HeaderComponent } from '../../../shared/layout/header/header';
 import { StatCardComponent } from '../../../shared/stat-card/stat-card';
@@ -290,11 +291,7 @@ interface SkillEmployee {
     }
 
     .skills-table-card, .holders-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 24px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -629,6 +626,7 @@ interface SkillEmployee {
 export class SkillsListComponent implements OnInit {
   private readonly employeeService = inject(EmployeeService);
   protected readonly authService = inject(AuthService);
+  private readonly notificationService = inject(NotificationService);
 
   readonly skills = signal<Skill[]>([]);
   readonly loadingSkills = signal(true);
@@ -678,12 +676,18 @@ export class SkillsListComponent implements OnInit {
 
     this.employeeService.createSkill(req).subscribe({
       next: (newSkill) => {
-        alert(`Skill "${newSkill.name}" registered successfully.`);
+        this.notificationService.success(
+          'Skill Registered',
+          `Skill "${newSkill.name}" registered successfully.`
+        );
         this.loadSkills();
         this.toggleSkillForm();
       },
       error: (err) => {
-        alert(err?.error?.message || 'Failed to create skill. Make sure the name is unique.');
+        this.notificationService.error(
+          'Registration Failed',
+          err?.error?.message || 'Failed to create skill. Make sure the name is unique.'
+        );
       }
     });
   }

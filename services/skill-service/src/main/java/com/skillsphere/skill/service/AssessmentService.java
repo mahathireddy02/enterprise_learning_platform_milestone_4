@@ -42,18 +42,36 @@ public class AssessmentService {
         assessment.setScore(request.score());
         assessment.setPassed(request.score() >= 70); // passing threshold is 70%
         assessment.setTakenAt(Instant.now());
+        assessment.setVerified(false);
 
         Assessment saved = assessmentRepository.save(assessment);
         return mapToDTO(saved);
     }
 
     public List<AssessmentDTO> getAssessments(UUID employeeId) {
+        validateUserPermission(employeeId);
         if (!employeeRepository.existsById(employeeId)) {
             throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
         }
         return assessmentRepository.findByEmployeeId(employeeId).stream()
                 .map(this::mapToDTO)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public AssessmentDTO verifyAssessment(UUID employeeId, UUID assessmentId, String verifiedBy) {
+        if (!employeeRepository.existsById(employeeId)) {
+            throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
+        }
+        Assessment assessment = assessmentRepository.findById(assessmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Assessment not found with id: " + assessmentId));
+        if (!assessment.getEmployeeId().equals(employeeId)) {
+            throw new IllegalArgumentException("Assessment does not belong to the specified employee");
+        }
+        assessment.setVerified(true);
+        assessment.setVerifiedBy(verifiedBy);
+        Assessment saved = assessmentRepository.save(assessment);
+        return mapToDTO(saved);
     }
 
     public long countAssessmentsThisMonth() {
@@ -74,7 +92,9 @@ public class AssessmentService {
                 a.getSkillOrTopic(),
                 a.getScore(),
                 a.getPassed(),
-                a.getTakenAt()
+                a.getTakenAt(),
+                a.getVerified(),
+                a.getVerifiedBy()
         );
     }
 

@@ -4,10 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { LearningService, Course, CourseStats } from '../learning.service';
 import { AuthService } from '../../../core/auth.service';
+import { NotificationService } from '../../../core/services/notification.service';
+import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { SidebarComponent } from '../../../shared/layout/sidebar/sidebar';
 import { HeaderComponent } from '../../../shared/layout/header/header';
 import { StatCardComponent } from '../../../shared/stat-card/stat-card';
 import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge';
+import { CertificationsService, EmployeeCertification } from '../../certifications/certifications.service';
 
 @Component({
   selector: 'app-course-list',
@@ -254,7 +257,9 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
                       </span>
                     </div>
                     
-                    <h3 class="course-title mt-12">{{ c.title }}</h3>
+                    <h3 class="course-title mt-12">
+                      <a [routerLink]="['/learning/courses', c.id]" class="course-title-link">{{ c.title }}</a>
+                    </h3>
                     @if (c.instructor) {
                       <div class="instructor-row">
                         <span class="instructor-lbl">Instructor: {{ c.instructor }}</span>
@@ -331,31 +336,61 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
                   
                   <div class="card-bottom mt-16">
                     <div class="actions-group">
-                      @if (getEnrollmentStatus(c) === 'NOT_ENROLLED') {
-                        <button class="btn btn-primary btn-sm" (click)="enroll(c)">
-                          Enroll
+                      @if (isAdminOrManager()) {
+                        <!-- Consolidated Admin Action Icons -->
+                        <a [routerLink]="['/learning/courses', c.id]" class="action-btn view-btn" title="View Course Details" style="display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); color: var(--text-secondary); background: transparent; transition: all 0.2s;">
+                          <svg style="width: 18px; height: 18px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        </a>
+                        <button class="action-btn edit-btn" (click)="editCourse(c)" title="Edit Course Details" style="display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); color: var(--text-secondary); background: transparent; transition: all 0.2s; margin-left: 8px;">
+                          <svg style="width: 18px; height: 18px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                         </button>
-                      } @else if (getEnrollmentStatus(c) === 'IN_PROGRESS') {
-                        <button class="btn btn-secondary btn-sm neon-border" (click)="triggerContinue(c)">
-                          Continue
+                        <button class="action-btn delete-btn" (click)="deleteCourse(c.id!)" title="Delete Course" style="display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); color: var(--text-secondary); background: transparent; transition: all 0.2s; margin-left: 8px;">
+                          <svg style="width: 18px; height: 18px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
                         </button>
-                      } @else if (getEnrollmentStatus(c) === 'COMPLETED') {
-                        <button class="btn btn-secondary btn-sm" (click)="viewCertificate(c)">
-                          Certificate
-                        </button>
+                      } @else if (authService.role() === 'EMPLOYEE' || authService.role() === 'HR_MANAGER') {
+                        @if (getEnrollmentStatus(c) === 'NOT_ENROLLED') {
+                          <button class="btn btn-primary btn-sm" (click)="enroll(c)">
+                            Enroll
+                          </button>
+                        } @else if (getEnrollmentStatus(c) === 'IN_PROGRESS') {
+                          <button class="btn btn-secondary btn-sm neon-border" (click)="triggerContinue(c)">
+                            Continue
+                          </button>
+                        } @else if (getEnrollmentStatus(c) === 'COMPLETED') {
+                          <!-- Certificate Status Badge -->
+                          <div style="margin-bottom: 8px;">
+                            <span class="badge" [ngClass]="{
+                              'badge-muted': getCertificateStatus(c) === 'NOT_ELIGIBLE',
+                              'badge-info': getCertificateStatus(c) === 'ELIGIBLE',
+                              'badge-warning': getCertificateStatus(c) === 'PENDING_APPROVAL',
+                              'badge-success': getCertificateStatus(c) === 'APPROVED',
+                              'badge-expired': getCertificateStatus(c) === 'REJECTED'
+                            }" style="font-size: 11px; padding: 4px 8px; border-radius: 4px; font-weight: 600; text-transform: uppercase;">
+                              Certificate: {{ getCertificateStatusLabel(getCertificateStatus(c)) }}
+                            </span>
+                          </div>
+
+                          @if (getCertificateStatus(c) === 'ELIGIBLE' || getCertificateStatus(c) === 'REJECTED') {
+                            <button class="btn btn-primary btn-sm neon-border" (click)="requestCertificate(c)">
+                              Request Certificate
+                            </button>
+                          } @else if (getCertificateStatus(c) === 'APPROVED') {
+                            <div style="display: flex; gap: 8px;">
+                              <button class="btn btn-secondary btn-sm" (click)="viewCertificate(c)">
+                                View Certificate
+                              </button>
+                              <button class="btn btn-primary btn-sm" (click)="downloadCertificatePdf(getCertificationRecordId(c))" style="background-color: #ea580c; border-color: #ea580c;">
+                                Download PDF
+                              </button>
+                            </div>
+                          } @else if (getCertificateStatus(c) === 'PENDING_APPROVAL') {
+                            <button disabled class="btn btn-secondary btn-sm" style="opacity: 0.6; cursor: not-allowed;">
+                              Pending Approval
+                            </button>
+                          }
+                        }
                       }
                     </div>
-                    
-                    @if (isAdminOrManager()) {
-                      <div class="management-actions">
-                        <button class="action-btn edit-btn" (click)="editCourse(c)" title="Edit course details">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                        </button>
-                        <button class="action-btn delete-btn" (click)="deleteCourse(c.id!)" title="Delete course">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
-                        </button>
-                      </div>
-                    }
                   </div>
                 </div>
               }
@@ -375,6 +410,45 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
                 (click)="changePage(currentPage() + 1)"
               >Next</button>
             </div>
+
+            <!-- Certificate Preview Modal Overlay -->
+            @if (activeCertificate()) {
+              <div class="modal-overlay animate-fade-in">
+                <div class="modal-card certificate-modal">
+                  <div class="modal-header">
+                    <h3>Certificate Preview</h3>
+                    <button class="close-btn" (click)="closeCertificatePreview()">✕</button>
+                  </div>
+                  <div class="modal-body">
+                    <div class="cert-border">
+                      <div class="cert-content">
+                        <h4 class="cert-brand">Enterprise Learning Platform with Skill and Career Guidance System</h4>
+                        <h2 class="cert-title">CERTIFICATE OF COMPLETION</h2>
+                        <p class="cert-subtitle">This is proudly presented to</p>
+                        <h3 class="cert-name">{{ activeCertificateName() }}</h3>
+                        <p class="cert-stmt">for successfully mastering the curriculum and completing all modules of the course</p>
+                        <h4 class="cert-course">{{ activeCertificate()?.courseNameSnapshot }}</h4>
+                        
+                        <div class="cert-footer">
+                          <div class="cert-footer-item">
+                            <span class="label">Date of Issue:</span>
+                            <span class="val">{{ activeCertificate()?.issueDate | date:'mediumDate' }}</span>
+                          </div>
+                          <div class="cert-footer-item right">
+                            <span class="label">Credential ID:</span>
+                            <span class="val">{{ activeCertificate()?.credentialId }}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="modal-footer">
+                    <button class="btn btn-secondary" (click)="closeCertificatePreview()">Close</button>
+                    <button class="btn btn-primary ml-8" (click)="downloadCertificatePdf(activeCertificate()?.id)">Download PDF</button>
+                  </div>
+                </div>
+              </div>
+            }
           }
         </main>
       </div>
@@ -615,6 +689,14 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
       margin-bottom: 4px;
       font-weight: 600;
     }
+    .course-title-link {
+      color: inherit;
+      text-decoration: none;
+      transition: color 0.2s ease;
+      &:hover {
+        color: var(--primary-accent);
+      }
+    }
     .instructor-row {
       display: flex;
       justify-content: space-between;
@@ -816,13 +898,138 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
       margin-bottom: 16px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Modal Overlay Styles */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 24px;
+      width: 90%;
+      max-width: 650px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+      
+      h3 {
+        font-size: 18px;
+        color: var(--text-primary);
+        font-weight: 600;
+        margin: 0;
+      }
+    }
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 18px;
+      cursor: pointer;
+      &:hover { color: var(--text-primary); }
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 16px;
+      border-top: 1px solid var(--border-color);
+      padding-top: 12px;
+    }
+
+    /* Certificate Preview Styling */
+    .cert-border {
+      border: 4px solid var(--primary-accent);
+      padding: 6px;
+      border-radius: 8px;
+    }
+    .cert-content {
+      border: 1px solid var(--border-color);
+      padding: 32px;
+      text-align: center;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .cert-brand {
+      color: var(--primary-accent);
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 20px 0;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+    .cert-title {
+      font-size: 24px;
+      color: var(--text-primary);
+      margin: 0 0 16px 0;
+      font-family: 'Outfit', sans-serif;
+    }
+    .cert-subtitle {
+      font-size: 14px;
+      color: var(--text-muted);
+      font-style: italic;
+      margin: 0 0 12px 0;
+    }
+    .cert-name {
+      font-size: 22px;
+      color: var(--primary-light);
+      font-weight: 700;
+      margin: 0 0 16px 0;
+    }
+    .cert-stmt {
+      font-size: 13px;
+      color: var(--text-muted);
+      max-width: 500px;
+      margin: 0 auto 16px auto;
+    }
+    .cert-course {
+      font-size: 18px;
+      color: var(--text-primary);
+      font-weight: 600;
+      margin: 0 0 28px 0;
+    }
+    .cert-footer {
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px dashed var(--border-color);
+      padding-top: 16px;
+      font-size: 12px;
+    }
+    .cert-footer-item {
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      .label { color: var(--text-muted); }
+      .val { color: var(--text-primary); font-weight: 600; }
+      &.right { text-align: right; }
+    }
   `]
 })
 export class CourseListComponent implements OnInit {
   protected readonly learningService = inject(LearningService);
   protected readonly authService = inject(AuthService);
+  private readonly notificationService = inject(NotificationService);
+  private readonly confirmationService = inject(ConfirmationService);
+  private readonly certsService = inject(CertificationsService);
 
   readonly courses = signal<Course[]>([]);
+  userCertifications: EmployeeCertification[] = [];
   readonly loading = signal(true);
   readonly showForm = signal(false);
   readonly selectedCategory = signal<string>('');
@@ -862,6 +1069,7 @@ export class CourseListComponent implements OnInit {
   ngOnInit() {
     this.loadStats();
     this.loadUserEnrollments();
+    this.loadUserCertifications();
     this.loadCourses();
   }
 
@@ -876,6 +1084,15 @@ export class CourseListComponent implements OnInit {
     if (!empId) return;
     this.learningService.getEnrollmentsByEmployee(empId).subscribe({
       next: (res) => this.userEnrollmentsList = res
+    });
+  }
+
+  loadUserCertifications() {
+    const empId = this.authService.employeeId();
+    if (!empId) return;
+    this.certsService.getCertificationsByEmployee(empId).subscribe({
+      next: (res) => this.userCertifications = res || [],
+      error: () => this.userCertifications = []
     });
   }
 
@@ -951,22 +1168,24 @@ export class CourseListComponent implements OnInit {
     if (this.editingCourseId) {
       this.learningService.updateCourse(this.editingCourseId, this.formCourse).subscribe({
         next: () => {
+          this.notificationService.success('Course Updated', 'The course was updated successfully.');
           this.loadCourses();
           this.loadStats();
           this.showForm.set(false);
           this.resetForm();
         },
-        error: (err) => alert(err.error?.message || "Failed to update course")
+        error: (err) => this.notificationService.error('Update Failed', err.error?.message || "Failed to update course")
       });
     } else {
       this.learningService.createCourse(this.formCourse).subscribe({
         next: () => {
+          this.notificationService.success('Course Created', 'The course was registered successfully.');
           this.loadCourses();
           this.loadStats();
           this.showForm.set(false);
           this.resetForm();
         },
-        error: (err) => alert(err.error?.message || "Failed to create course")
+        error: (err) => this.notificationService.error('Creation Failed', err.error?.message || "Failed to create course")
       });
     }
   }
@@ -978,15 +1197,24 @@ export class CourseListComponent implements OnInit {
   }
 
   deleteCourse(id: string) {
-    if (confirm("Are you sure you want to delete this course from the catalog?")) {
-      this.learningService.deleteCourse(id).subscribe({
-        next: () => {
-          this.loadCourses();
-          this.loadStats();
-        },
-        error: () => alert("Failed to delete course")
-      });
-    }
+    this.confirmationService.confirm({
+      title: 'Delete Course?',
+      message: 'Are you sure you want to delete this course from the catalog?',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      type: 'danger'
+    }).then((confirmed) => {
+      if (confirmed) {
+        this.learningService.deleteCourse(id).subscribe({
+          next: () => {
+            this.notificationService.success('Course Deleted', 'The course was successfully deleted.');
+            this.loadCourses();
+            this.loadStats();
+          },
+          error: () => this.notificationService.error('Delete Failed', 'Failed to delete course')
+        });
+      }
+    });
   }
 
   getEnrollmentStatus(course: Course): string {
@@ -1004,7 +1232,7 @@ export class CourseListComponent implements OnInit {
   enroll(course: Course) {
     const empId = this.authService.employeeId();
     if (!empId) {
-      alert("Only registered employees can enroll in courses.");
+      this.notificationService.warning('Enrollment Failed', 'Only registered employees can enroll in courses.');
       return;
     }
 
@@ -1012,9 +1240,9 @@ export class CourseListComponent implements OnInit {
       next: () => {
         this.loadUserEnrollments();
         this.loadCourses();
-        alert(`Successfully enrolled in: "${course.title}".`);
+        this.notificationService.success('Enrolled Successfully', `Successfully enrolled in: "${course.title}".`);
       },
-      error: (err) => alert(err.error?.message || "Already enrolled or failed to register")
+      error: (err) => this.notificationService.error('Enrollment Failed', err.error?.message || "Already enrolled or failed to register")
     });
   }
 
@@ -1033,16 +1261,134 @@ export class CourseListComponent implements OnInit {
         this.loadUserEnrollments();
         this.loadStats();
         this.loadCourses();
-        alert(`Successfully completed: "${course.title}" with score ${this.completionScore}%!`);
+        this.notificationService.success('Course Completed', `Successfully completed: "${course.title}" with score ${this.completionScore}%!`);
       },
-      error: () => alert("Failed to log completion")
+      error: () => this.notificationService.error('Error', 'Failed to log completion')
+    });
+  }
+
+  readonly activeCertificate = signal<any>(null);
+  readonly activeCertificateName = signal<string>('');
+
+  getCertificateStatus(course: Course): string {
+    const status = this.getEnrollmentStatus(course);
+    if (status !== 'COMPLETED') {
+      return 'NOT_ELIGIBLE';
+    }
+
+    const found = this.userCertifications.find(c => c.courseId === course.id);
+    if (!found) {
+      return 'ELIGIBLE';
+    }
+
+    if (found.requestStatus === 'PENDING_APPROVAL') {
+      return 'PENDING_APPROVAL';
+    }
+    if (found.requestStatus === 'APPROVED') {
+      return 'APPROVED';
+    }
+    if (found.requestStatus === 'REJECTED') {
+      return 'REJECTED';
+    }
+
+    if (found.status === 'ACTIVE') {
+      return 'APPROVED';
+    }
+
+    return 'ELIGIBLE';
+  }
+
+  getCertificateStatusLabel(status: string): string {
+    switch(status) {
+      case 'NOT_ELIGIBLE': return 'Not Eligible';
+      case 'ELIGIBLE': return 'Eligible';
+      case 'REQUESTED': return 'Requested';
+      case 'PENDING_APPROVAL': return 'Pending Approval';
+      case 'APPROVED': return 'Approved';
+      case 'REJECTED': return 'Rejected';
+      case 'CERTIFICATE_ISSUED': return 'Certificate Issued';
+      default: return 'Not Eligible';
+    }
+  }
+
+  getCertificationRecordId(course: Course): string {
+    const found = this.userCertifications.find(c => c.courseId === course.id);
+    return found ? found.id : '';
+  }
+
+  requestCertificate(course: Course) {
+    const empId = this.authService.employeeId();
+    const enrollment = this.userEnrollmentsList.find(e => e.courseId === course.id);
+    if (!empId || !enrollment) return;
+
+    const req = {
+      employeeId: empId,
+      courseId: course.id!,
+      courseCompletionId: enrollment.id,
+      completionDate: enrollment.completedAt || new Date().toISOString(),
+      assessmentScore: enrollment.finalScore || 80,
+      completionPercentage: 100,
+      instructor: course.instructor || 'Academy Instructor',
+      courseName: course.title,
+      category: course.category
+    };
+
+    this.certsService.requestLearningCertificate(req).subscribe({
+      next: () => {
+        this.notificationService.success('Request Submitted', 'Certificate request submitted successfully.');
+        this.loadUserCertifications();
+      },
+      error: (err) => this.notificationService.error('Request Failed', err.error?.message || 'Failed to request certificate.')
     });
   }
 
   viewCertificate(course: Course) {
-    const found = this.userEnrollmentsList.find(e => e.courseId === course.id);
-    const score = found ? found.finalScore : 100;
-    alert(`----------------------------------------\n\n     CERTIFICATE OF COMPLETION\n\nThis is to certify that you have successfully completed:\n\n     "${course.title}"\n\nwith a final assessment score of ${score}%.\n\nDate: ${new Date().toLocaleDateString()}\n\n----------------------------------------`);
+    const found = this.userCertifications.find(c => c.courseId === course.id);
+    if (found) {
+      const mappedCert = {
+        id: found.id,
+        credentialId: found.credentialId,
+        courseNameSnapshot: found.certificationName,
+        issueDate: found.issueDate
+      };
+      this.activeCertificate.set(mappedCert);
+      const email = this.authService.email() || 'employee@skillsphere.com';
+      this.activeCertificateName.set(email.split('@')[0].toUpperCase());
+      
+      const empId = this.authService.employeeId();
+      if (empId) {
+        this.learningService.getEmployeeDetails(empId).subscribe({
+          next: (emp) => {
+            if (emp && emp.name) {
+              this.activeCertificateName.set(emp.name);
+            }
+          }
+        });
+      }
+    } else {
+      this.notificationService.error('Error', 'Certificate not found. Please contact training administrator.');
+    }
+  }
+
+  closeCertificatePreview() {
+    this.activeCertificate.set(null);
+  }
+
+  downloadCertificatePdf(certId: string) {
+    if (!certId) return;
+    this.certsService.downloadCertificatePdf(certId).subscribe({
+      next: (blob: Blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Certificate-${this.activeCertificate()?.credentialId || 'Course'}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+      },
+      error: () => this.notificationService.error('Download Failed', 'Failed to generate and download certificate PDF.')
+    });
   }
 
   cancelForm() {

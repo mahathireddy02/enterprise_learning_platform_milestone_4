@@ -1,6 +1,6 @@
 # Learning Service
 
-The **Learning Service** is the second microservice in the SkillSphere Nexus platform. It manages courses, learning paths, enrollments, and completion tracking for employees.
+The **Learning Service** is the second microservice in the Enterprise Learning Platform with Skill and Career Guidance System. It manages courses, learning paths, enrollments, and completion tracking for employees.
 
 ## Technology Stack
 

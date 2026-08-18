@@ -12,6 +12,8 @@ public interface EmployeeSkillRepository extends JpaRepository<EmployeeSkill, Em
     List<EmployeeSkill> findByEmployeeId(UUID employeeId);
     Optional<EmployeeSkill> findByEmployeeIdAndSkillId(UUID employeeId, UUID skillId);
     List<EmployeeSkill> findBySkillId(UUID skillId);
+    void deleteByEmployeeId(UUID employeeId);
+    void deleteBySkillId(UUID skillId);
     
     @Query("SELECT COUNT(DISTINCT es.skillId) FROM EmployeeSkill es")
     long countDistinctSkillsTracked();

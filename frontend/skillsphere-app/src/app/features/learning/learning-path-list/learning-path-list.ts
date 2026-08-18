@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { LearningService, LearningPath, Course } from '../learning.service';
 import { AuthService } from '../../../core/auth.service';
+import { NotificationService } from '../../../core/services/notification.service';
+import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { SidebarComponent } from '../../../shared/layout/sidebar/sidebar';
 import { HeaderComponent } from '../../../shared/layout/header/header';
 
@@ -628,6 +630,8 @@ import { HeaderComponent } from '../../../shared/layout/header/header';
 export class LearningPathListComponent implements OnInit {
   protected readonly learningService = inject(LearningService);
   protected readonly authService = inject(AuthService);
+  private readonly notificationService = inject(NotificationService);
+  private readonly confirmationService = inject(ConfirmationService);
 
   readonly paths = signal<LearningPath[]>([]);
   readonly allCourses = signal<Course[]>([]);
@@ -738,24 +742,30 @@ export class LearningPathListComponent implements OnInit {
 
   savePath() {
     this.formPath.courseIds = this.selectedCoursesList.map(c => c.id!);
+    if (this.formPath.courseIds.length < 2) {
+      this.notificationService.warning('Validation Error', 'A learning pathway must consist of at least two courses.');
+      return;
+    }
     
     if (this.editingPathId) {
       this.learningService.updateLearningPath(this.editingPathId, this.formPath).subscribe({
         next: () => {
+          this.notificationService.success('Pathway Updated', 'Learning pathway updated successfully.');
           this.loadPaths();
           this.showForm.set(false);
           this.resetForm();
         },
-        error: (err) => alert(err.error?.message || "Failed to update learning path")
+        error: (err) => this.notificationService.error('Update Failed', err.error?.message || "Failed to update learning path")
       });
     } else {
       this.learningService.createLearningPath(this.formPath).subscribe({
         next: () => {
+          this.notificationService.success('Pathway Created', 'Learning pathway created successfully.');
           this.loadPaths();
           this.showForm.set(false);
           this.resetForm();
         },
-        error: (err) => alert(err.error?.message || "Failed to create learning path")
+        error: (err) => this.notificationService.error('Creation Failed', err.error?.message || "Failed to create learning path")
       });
     }
   }
@@ -783,26 +793,40 @@ export class LearningPathListComponent implements OnInit {
   }
 
   deletePath(id: string) {
-    if (confirm("Are you sure you want to delete this pathway? Courses inside it will remain untouched.")) {
-      this.learningService.deleteLearningPath(id).subscribe({
-        next: () => this.loadPaths(),
-        error: () => alert("Failed to delete learning path")
-      });
-    }
+    this.confirmationService.confirm({
+      title: 'Delete Pathway?',
+      message: 'Are you sure you want to delete this pathway? Courses inside it will remain untouched.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      type: 'danger'
+    }).then((confirmed) => {
+      if (confirmed) {
+        this.learningService.deleteLearningPath(id).subscribe({
+          next: () => {
+            this.notificationService.success('Pathway Deleted', 'Learning pathway deleted successfully.');
+            this.loadPaths();
+          },
+          error: () => this.notificationService.error('Delete Failed', 'Failed to delete learning path')
+        });
+      }
+    });
   }
 
   enroll(path: LearningPath) {
     const empId = this.authService.employeeId();
     if (!empId) {
-      alert("Only registered employees can enroll in learning paths.");
+      this.notificationService.warning('Enrollment Failed', 'Only registered employees can enroll in learning paths.');
       return;
     }
 
     this.learningService.enroll(empId, null, path.id!).subscribe({
       next: () => {
-        alert(`Successfully enrolled in pathway: "${path.name}". Track progress on your Learning Dashboard.`);
+        this.notificationService.success(
+          'Enrolled Successfully',
+          `Successfully enrolled in pathway: "${path.name}". Track progress on your Learning Dashboard.`
+        );
       },
-      error: (err) => alert(err.error?.message || "Already enrolled or failed to register")
+      error: (err) => this.notificationService.error('Enrollment Failed', err.error?.message || "Already enrolled or failed to register")
     });
   }
 

@@ -16,6 +16,9 @@ import java.util.UUID;
 @Repository
 public interface EnrollmentRepository extends JpaRepository<Enrollment, UUID> {
     List<Enrollment> findByEmployeeId(UUID employeeId);
+    void deleteByEmployeeId(UUID employeeId);
+    
+    List<Enrollment> findByCourseId(UUID courseId);
     
     Optional<Enrollment> findByEmployeeIdAndCourseId(UUID employeeId, UUID courseId);
     

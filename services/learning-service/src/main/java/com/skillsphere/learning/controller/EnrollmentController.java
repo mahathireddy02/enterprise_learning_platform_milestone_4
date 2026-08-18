@@ -8,6 +8,7 @@ import com.skillsphere.learning.service.EnrollmentService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -72,5 +73,18 @@ public class EnrollmentController {
     @GetMapping("/enrollments/employee/{employeeId}/stats")
     public ResponseEntity<Map<String, Object>> getDashboardStats(@PathVariable UUID employeeId) {
         return ResponseEntity.ok(enrollmentService.getDashboardStats(employeeId));
+    }
+
+    @GetMapping("/courses/{courseId}/enrollments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER', 'TRAINING_MANAGER')")
+    public ResponseEntity<List<EnrollmentDTO>> getEnrollmentsByCourse(@PathVariable UUID courseId) {
+        return ResponseEntity.ok(enrollmentService.getEnrollmentsByCourse(courseId));
+    }
+
+    @DeleteMapping("/employees/{employeeId}/learning-data")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    public ResponseEntity<Void> deleteLearningData(@PathVariable UUID employeeId) {
+        enrollmentService.deleteLearningDataByEmployeeId(employeeId);
+        return ResponseEntity.noContent().build();
     }
 }

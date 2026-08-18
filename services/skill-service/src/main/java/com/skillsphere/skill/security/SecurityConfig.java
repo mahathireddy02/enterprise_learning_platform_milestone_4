@@ -46,11 +46,21 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/auth/approve/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/auth/reject/**").hasRole("ADMIN")
 
+                // Competency frameworks rules
+                .requestMatchers(HttpMethod.POST, "/api/v1/competency-frameworks").hasAnyRole("ADMIN", "HR_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/competency-frameworks/**").hasAnyRole("ADMIN", "HR_MANAGER")
+
+                // Skill and assessment verification rules
+                .requestMatchers(HttpMethod.POST, "/api/v1/employees/*/assessments/*/verify").hasAnyRole("ADMIN", "HR_MANAGER", "TRAINING_MANAGER")
+                .requestMatchers(HttpMethod.POST, "/api/v1/employees/*/skills/*/verify").hasAnyRole("ADMIN", "HR_MANAGER", "TRAINING_MANAGER")
+
                 // Public endpoints
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 
                 // Skill endpoints rules
                 .requestMatchers(HttpMethod.POST, "/api/v1/skills").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/skills/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/skills/**").hasRole("ADMIN")
                 
                 // Employee creation and updates rules
                 .requestMatchers(HttpMethod.POST, "/api/v1/employees").hasAnyRole("ADMIN", "HR_MANAGER")

@@ -1,6 +1,6 @@
-# SkillSphere Nexus — Skill Service
+# Enterprise Learning Platform with Skill and Career Guidance System — Skill Service
 
-This is the **Skill Service** microservice. It manages employee details, skills, competencies, assessments, and authentication for the SkillSphere Nexus platform.
+This is the **Skill Service** microservice. It manages employee details, skills, competencies, assessments, and authentication for the Enterprise Learning Platform with Skill and Career Guidance System.
 
 ## Technology Stack
 - Java 17

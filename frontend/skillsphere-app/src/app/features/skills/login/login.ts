@@ -4,56 +4,121 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../../core/auth.service';
 
+interface JourneyNode {
+  title: string;
+  metric: string;
+  desc: string;
+  icon: string;
+  color: string;
+}
+
 @Component({
   selector: 'app-login',
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
     <div class="login-wrapper">
-      <div class="login-container animate-fade-in">
-        <!-- Left Column: Interactive Hero Panel -->
-        <div class="hero-panel">
-          <div class="hero-overlay"></div>
-          <div class="hero-content">
-            <div class="hero-brand">
-              <svg class="hero-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
-                <path d="M2 17l10 5 10-5"></path>
-                <path d="M2 12l10 5 10-5"></path>
+      <!-- Background Mesh glows -->
+      <div class="mesh-light login-mesh-1"></div>
+      <div class="mesh-light login-mesh-2"></div>
+
+      <!-- Success Transition Overlay Screen -->
+      @if (successTransition()) {
+        <div class="success-transition-overlay animate-fade-in">
+          <div class="transition-card">
+            <!-- Brand Logo -->
+            <div class="transition-logo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="logo-svg">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="12" cy="7" r="1.5" fill="var(--primary-accent)" stroke="none" />
               </svg>
-              <span>SkillSphere Nexus</span>
             </div>
-            
-            <div class="hero-text-block">
-              <h2 class="hero-title">Empower Learning. <br><span class="highlight-text">Accelerate Careers.</span></h2>
-              <p class="hero-subtitle">The enterprise competency, certification, and career mapping hub designed to elevate your professional growth.</p>
+            <h3 style="margin-bottom: 4px;">Enterprise Learning <span class="accent-text">Platform</span></h3>
+            <p style="font-size: 12px; color: var(--text-muted); margin-top: 0; margin-bottom: 12px;">with Skill and Career Guidance System</p>
+            <p>Initializing your workforce intelligence workspace...</p>
+            <div class="glowing-loader">
+              <div class="loader-line"></div>
             </div>
+          </div>
+        </div>
+      }
+
+      <div class="login-container animate-fade-in">
+        <!-- Left Column: Visual interactive Skill Journey -->
+        <div class="journey-hero-panel">
+          <div class="matrix-bg"></div>
+          <div class="hero-header-brand">
+            <svg class="logo-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12" cy="7" r="1.5" fill="var(--primary-accent)" stroke="none" />
+            </svg>
+            <span style="font-size: 14px; line-height: 1.2; display: flex; flex-direction: column;">
+              Enterprise Learning Platform
+              <span class="accent-text" style="font-size: 10px; font-weight: 500; opacity: 0.85; margin-top: 1px;">with Skill & Career Guidance</span>
+            </span>
+          </div>
+
+          <div class="journey-pipeline-container">
+            <h2 class="journey-main-title">Your skills are the beginning of your next opportunity.</h2>
             
-            <div class="interactive-stats">
-              <div class="stat-bubble">
-                <div class="stat-val">10K+</div>
-                <div class="stat-lbl">Certifications</div>
-              </div>
-              <div class="stat-bubble">
-                <div class="stat-val">500+</div>
-                <div class="stat-lbl">Courses</div>
-              </div>
-              <div class="stat-bubble">
-                <div class="stat-val">98%</div>
-                <div class="stat-lbl">Growth Rate</div>
-              </div>
+            <!-- SVG Pipeline Curves -->
+            <svg class="journey-svg-lines" viewBox="0 0 400 320" preserveAspectRatio="none">
+              <!-- Default Background Path -->
+              <path d="M 50 40 Q 250 80 100 130 T 280 220 T 150 300" stroke="rgba(255,255,255,0.04)" stroke-width="3" fill="none" />
+              <!-- Highlighted Glowing Path -->
+              <path d="M 50 40 Q 250 80 100 130 T 280 220 T 150 300" stroke="var(--primary-accent)" stroke-width="3" fill="none" 
+                    class="glowing-path-line" [attr.stroke-dashoffset]="getGlowOffset()" />
+            </svg>
+
+            <!-- Interactive Nodes List -->
+            <div class="nodes-list">
+              @for (node of journeyNodes; track node.title; let idx = $index) {
+                <div 
+                  class="journey-node-card float-card-{{ idx + 1 }}"
+                  [class.active-node]="hoverIndex() === idx"
+                  (mouseenter)="hoverIndex.set(idx)"
+                  (mouseleave)="hoverIndex.set(null)"
+                >
+                  <div class="node-icon-wrapper" [style.color]="node.color">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="node-icon">
+                      <path [attr.d]="node.icon"></path>
+                    </svg>
+                  </div>
+                  <div class="node-details">
+                    <div class="node-header-row">
+                      <h4>{{ node.title }}</h4>
+                      <span class="node-metric">{{ node.metric }}</span>
+                    </div>
+                    <p class="node-desc">{{ node.desc }}</p>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Central detail popover tag -->
+            <div class="journey-storytelling-box">
+              @if (hoverIndex() !== null) {
+                <div class="tag-banner animate-slide-down">
+                  <span class="bullet" [style.background-color]="journeyNodes[hoverIndex()!].color"></span>
+                  <span>{{ getTagline(hoverIndex()!) }}</span>
+                </div>
+              } @else {
+                <div class="tag-banner-idle">
+                  <span>Hover over stages to inspect loop progression</span>
+                </div>
+              }
             </div>
           </div>
         </div>
 
-        <!-- Right Column: Login Form Panel -->
-        <div class="form-panel">
-          <div class="login-card">
-            <div class="login-header">
-              <h3>{{ isSignUp() ? 'Join the Nexus' : 'Welcome Back' }}</h3>
-              <p>{{ isSignUp() ? 'Create your employee account.' : 'Sign in to access your learning portal.' }}</p>
+        <!-- Right Column: Authentication Card Form -->
+        <div class="login-form-panel">
+          <div class="form-card-container">
+            <div class="form-header">
+              <h3>{{ isSignUp() ? 'Create Employee Account' : 'Sign In to Workspace' }}</h3>
+              <p>{{ isSignUp() ? 'Register your email to request competency mapping.' : 'Sign in to access your skills inventory and learning paths.' }}</p>
             </div>
-            
+
             @if (errorMessage()) {
               <div class="error-banner" role="alert">
                 <svg class="error-icon" viewBox="0 0 20 20" fill="currentColor">
@@ -71,8 +136,8 @@ import { AuthService } from '../../../core/auth.service';
                 <span>{{ successMessage() }}</span>
               </div>
             }
-            
-            <form (ngSubmit)="onSubmit()" #authForm="ngForm">
+
+            <form (ngSubmit)="onSubmit()" #authForm="ngForm" class="auth-fields-form">
               @if (isSignUp()) {
                 <div class="form-group animate-slide-down">
                   <label for="fullName">Full Name</label>
@@ -107,17 +172,41 @@ import { AuthService } from '../../../core/auth.service';
               
               <div class="form-group">
                 <label for="password">Password</label>
-                <input 
-                  type="password" 
-                  id="password" 
-                  name="password" 
-                  [(ngModel)]="password" 
-                  required 
-                  class="form-control" 
-                  placeholder="••••••••"
-                  [disabled]="loading()"
-                  autocomplete="current-password"
-                />
+                <div class="password-field-wrapper">
+                  <input 
+                    [type]="showPassword() ? 'text' : 'password'" 
+                    id="password" 
+                    name="password" 
+                    [(ngModel)]="password" 
+                    required 
+                    class="form-control password-input" 
+                    placeholder="••••••••"
+                    [disabled]="loading()"
+                    autocomplete="current-password"
+                  />
+                  <!-- Toggle Visibility Button -->
+                  <button 
+                    type="button" 
+                    class="btn-toggle-password" 
+                    (click)="togglePasswordVisibility()" 
+                    [disabled]="loading()"
+                    aria-label="Toggle password visibility"
+                  >
+                    @if (showPassword()) {
+                      <!-- Eye Off Icon -->
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="eye-icon">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                        <line x1="1" y1="1" x2="23" y2="23"></line>
+                      </svg>
+                    } @else {
+                      <!-- Eye Icon -->
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="eye-icon">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                      </svg>
+                    }
+                  </button>
+                </div>
               </div>
 
               @if (isSignUp()) {
@@ -156,321 +245,26 @@ import { AuthService } from '../../../core/auth.service';
               }
             </div>
 
-            <div class="login-footer">
-              <p>Demo Admin: <strong>admin@skillsphere.com</strong> / <strong>password</strong></p>
-              <p>Demo HR: <strong>hr@skillsphere.com</strong> / <strong>password</strong></p>
+            <!-- Demo Credentials Helper -->
+            <div class="demo-helpers-container">
+              <span class="helper-heading">Demo Sandbox Credentials</span>
+              <div class="helpers-grid">
+                <div class="helper-col" (click)="fillDemo('admin@skillsphere.com')">
+                  <span>Admin</span>
+                  <strong>admin&#64;skillsphere.com</strong>
+                </div>
+                <div class="helper-col" (click)="fillDemo('hr@skillsphere.com')">
+                  <span>HR Manager</span>
+                  <strong>hr&#64;skillsphere.com</strong>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
   `,
-  styles: [`
-    .login-wrapper {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: transparent;
-      padding: 40px;
-    }
-    .login-container {
-      display: flex;
-      width: 100%;
-      max-width: 1100px;
-      height: 650px;
-      background: rgba(17, 19, 26, 0.85);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(234, 88, 12, 0.25);
-      border-radius: 24px;
-      overflow: hidden;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 
-                  0 0 30px rgba(234, 88, 12, 0.08);
-      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s ease;
-      
-      &:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 35px 60px -10px rgba(0, 0, 0, 0.9),
-                    0 0 45px rgba(234, 88, 12, 0.15);
-      }
-    }
-    .hero-panel {
-      flex: 1.2;
-      position: relative;
-      background: url('/login_bg.png') no-repeat center center / cover;
-      display: flex;
-      flex-direction: column;
-      padding: 48px;
-      color: white;
-    }
-    .hero-overlay {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: linear-gradient(135deg, rgba(6, 7, 10, 0.9) 0%, rgba(234, 88, 12, 0.25) 50%, rgba(6, 7, 10, 0.9) 100%);
-      z-index: 1;
-    }
-    .hero-content {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      justify-content: space-between;
-    }
-    .hero-brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-family: 'Outfit', sans-serif;
-      font-size: 22px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-    .hero-logo {
-      width: 28px;
-      height: 28px;
-      color: #ffedd5;
-    }
-    .hero-text-block {
-      margin-bottom: auto;
-      margin-top: 60px;
-    }
-    .hero-title {
-      font-family: 'Outfit', sans-serif;
-      font-size: 38px;
-      font-weight: 800;
-      line-height: 1.25;
-      margin-bottom: 16px;
-      letter-spacing: -0.03em;
-    }
-    .highlight-text {
-      background: linear-gradient(90deg, #ffedd5, #ffd6b3);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .hero-subtitle {
-      font-size: 15px;
-      line-height: 1.6;
-      color: rgba(255, 255, 255, 0.9);
-      max-width: 440px;
-    }
-    .interactive-stats {
-      display: flex;
-      gap: 16px;
-      margin-top: auto;
-    }
-    .stat-bubble {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 16px;
-      padding: 14px 18px;
-      flex: 1;
-      backdrop-filter: blur(8px);
-      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-      cursor: pointer;
-      
-      &:hover {
-        background: rgba(255, 255, 255, 0.18);
-        border-color: rgba(255, 255, 255, 0.3);
-        transform: translateY(-6px);
-        box-shadow: 0 12px 20px rgba(0, 0, 0, 0.12);
-      }
-    }
-    .stat-val {
-      font-family: 'Outfit', sans-serif;
-      font-size: 22px;
-      font-weight: 700;
-      color: #ffffff;
-      margin-bottom: 2px;
-    }
-    .stat-lbl {
-      font-size: 10px;
-      color: rgba(255, 255, 255, 0.7);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .form-panel {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 48px;
-      background: rgba(13, 14, 20, 0.45);
-    }
-    .login-card {
-      width: 100%;
-      max-width: 380px;
-      display: flex;
-      flex-direction: column;
-    }
-    .login-header {
-      margin-bottom: 24px;
-      
-      h3 {
-        font-family: 'Outfit', sans-serif;
-        font-size: 26px;
-        font-weight: 700;
-        color: #ffffff;
-        margin-bottom: 6px;
-        letter-spacing: -0.02em;
-      }
-      p {
-        font-size: 14px;
-        color: var(--text-secondary);
-      }
-    }
-    .error-banner {
-      background-color: rgba(239, 68, 68, 0.06);
-      border: 1px solid rgba(239, 68, 68, 0.15);
-      border-radius: 8px;
-      color: #dc2626;
-      padding: 10px 12px;
-      font-size: 13px;
-      margin-bottom: 20px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .error-icon {
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-    }
-    .success-banner {
-      background-color: rgba(16, 185, 129, 0.06);
-      border: 1px solid rgba(16, 185, 129, 0.15);
-      border-radius: 8px;
-      color: #059669;
-      padding: 10px 12px;
-      font-size: 13px;
-      margin-bottom: 20px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .success-icon {
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-    }
-    .form-control {
-      background-color: #12141c !important;
-      border: 1px solid #2b1b11 !important;
-      color: #ffffff !important;
-      
-      &:focus {
-        border-color: var(--primary-accent) !important;
-        box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2) !important;
-      }
-    }
-    .login-btn {
-      width: 100%;
-      margin-top: 8px;
-      height: 42px;
-    }
-    .select-wrapper {
-      position: relative;
-      display: block;
-      width: 100%;
-    }
-    .select-input {
-      appearance: none;
-      -webkit-appearance: none;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right 12px center;
-      background-size: 16px;
-      padding-right: 40px;
-      cursor: pointer;
-    }
-    .toggle-mode {
-      margin-top: 16px;
-      text-align: center;
-      font-size: 13px;
-      color: var(--text-secondary);
-    }
-    .toggle-link {
-      color: var(--primary-accent);
-      text-decoration: none;
-      font-weight: 600;
-      cursor: pointer;
-      margin-left: 4px;
-      transition: color 0.2s;
-      
-      &:hover {
-        color: var(--primary-hover);
-        text-decoration: underline;
-      }
-    }
-    .login-footer {
-      margin-top: 24px;
-      text-align: center;
-      font-size: 11px;
-      color: var(--text-muted);
-      border-top: 1px solid var(--border-color);
-      padding-top: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .spinner {
-      display: inline-block;
-      width: 14px;
-      height: 14px;
-      border: 2px solid rgba(255, 255, 255, 0.3);
-      border-radius: 50%;
-      border-top-color: white;
-      animation: spin 1s ease-in-out infinite;
-      margin-right: 8px;
-    }
-    .animate-slide-down {
-      animation: slideDown 0.25s ease-out;
-    }
-    @keyframes slideDown {
-      from { opacity: 0; transform: translateY(-10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-    
-    @media (max-width: 900px) {
-      .login-wrapper {
-        padding: 16px;
-      }
-      .login-container {
-        flex-direction: column;
-        height: auto;
-        border-radius: 16px;
-      }
-      .hero-panel {
-        padding: 32px;
-        height: 240px;
-        justify-content: center;
-      }
-      .hero-text-block {
-        margin-top: 16px;
-        margin-bottom: 0;
-      }
-      .hero-title {
-        font-size: 26px;
-        margin-bottom: 8px;
-      }
-      .hero-subtitle {
-        display: none;
-      }
-      .interactive-stats {
-        display: none;
-      }
-      .form-panel {
-        padding: 32px 24px;
-      }
-    }
-  `]
+  styles: []
 })
 export class LoginComponent {
   private readonly authService = inject(AuthService);
@@ -486,11 +280,73 @@ export class LoginComponent {
   readonly errorMessage = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
 
+  // New visual state signals
+  readonly showPassword = signal(false);
+  readonly successTransition = signal(false);
+  readonly hoverIndex = signal<number | null>(null);
+
+  journeyNodes: JourneyNode[] = [
+    {
+      title: 'Skills Registry',
+      metric: 'Java 8/10',
+      desc: 'Understand capabilities at a granular competency level.',
+      icon: 'M12 2v20 M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+      color: '#ea580c'
+    },
+    {
+      title: 'Target Development',
+      metric: 'Learning 67%',
+      desc: 'Autobridge mapped gaps using targeted pathways.',
+      icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13',
+      color: '#a855f7'
+    },
+    {
+      title: 'Compliance Validation',
+      metric: 'AWS SAA ✓',
+      desc: 'Validate expertise and manage renewal alerts.',
+      icon: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77',
+      color: '#10b981'
+    },
+    {
+      title: 'Mobility Growth',
+      metric: 'Career ready',
+      desc: 'Establish transparent benchmarks for promotion.',
+      icon: 'M13 17h8m-8-5h8m-8-5h8M3 17h.01 M3 12h.01',
+      color: '#3b82f6'
+    }
+  ];
+
   toggleMode(signUp: boolean) {
     this.isSignUp.set(signUp);
     this.errorMessage.set(null);
     this.successMessage.set(null);
     this.password = '';
+  }
+
+  togglePasswordVisibility() {
+    this.showPassword.update(show => !show);
+  }
+
+  getGlowOffset() {
+    const active = this.hoverIndex();
+    if (active === null) return '600';
+    // Slowly fill glows on hover index
+    return (600 - (active * 150)).toString();
+  }
+
+  getTagline(idx: number): string {
+    const taglines = [
+      'Capability: Map core competencies and self-reported skills.',
+      'Development: Enroll in curated course path modules.',
+      'Validation: Track certified milestones and compliance.',
+      'Growth: Qualify for senior roles with verified readiness.'
+    ];
+    return taglines[idx];
+  }
+
+  fillDemo(demoEmail: string) {
+    this.email = demoEmail;
+    this.password = 'password';
   }
 
   onSubmit() {
@@ -532,7 +388,11 @@ export class LoginComponent {
       this.authService.login({ email: this.email, password: this.password }).subscribe({
         next: () => {
           this.loading.set(false);
-          this.router.navigate(['/dashboard']);
+          // Redesign Success Transition Delay
+          this.successTransition.set(true);
+          setTimeout(() => {
+            this.router.navigate(['/dashboard']);
+          }, 1200);
         },
         error: (err) => {
           this.loading.set(false);

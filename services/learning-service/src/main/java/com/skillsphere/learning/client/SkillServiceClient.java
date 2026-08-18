@@ -4,6 +4,7 @@ import com.skillsphere.learning.exception.ServiceUnavailableException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -40,7 +41,31 @@ public class SkillServiceClient {
             return false;
         } catch (HttpClientErrorException e) {
             if (e.getStatusCode().value() == 401 || e.getStatusCode().value() == 403) {
-                throw new ServiceUnavailableException("Authentication failed when calling Skill Service.", e);
+                throw new AccessDeniedException("Access Denied: You do not have permission to access data for employee " + employeeId, e);
+            }
+            throw new ServiceUnavailableException("Error response from Skill Service: " + e.getMessage(), e);
+        } catch (Exception e) {
+            throw new ServiceUnavailableException("Skill Service is currently unreachable: " + e.getMessage(), e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public java.util.Map<String, Object> getEmployee(UUID employeeId) {
+        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attributes == null || attributes.getRequest().getHeader(HttpHeaders.AUTHORIZATION) == null) {
+            throw new ServiceUnavailableException("No authentication token found in request context.");
+        }
+
+        try {
+            return restClient.get()
+                    .uri(skillServiceUrl + "/employees/" + employeeId)
+                    .retrieve()
+                    .body(java.util.Map.class);
+        } catch (HttpClientErrorException.NotFound e) {
+            return null;
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode().value() == 401 || e.getStatusCode().value() == 403) {
+                throw new AccessDeniedException("Access Denied: You do not have permission to access data for employee " + employeeId, e);
             }
             throw new ServiceUnavailableException("Error response from Skill Service: " + e.getMessage(), e);
         } catch (Exception e) {

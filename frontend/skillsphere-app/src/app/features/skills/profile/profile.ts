@@ -6,6 +6,7 @@ import { SidebarComponent } from '../../../shared/layout/sidebar/sidebar';
 import { HeaderComponent } from '../../../shared/layout/header/header';
 import { AuthService } from '../../../core/auth.service';
 import { EmployeeService, Employee } from '../employee.service';
+import { NotificationService } from '../../../core/services/notification.service';
 
 @Component({
   selector: 'app-profile',
@@ -30,17 +31,9 @@ import { EmployeeService, Employee } from '../employee.service';
         />
         
         <main class="main-content">
-          <!-- Feedback alert -->
-          @if (alertMessage()) {
-            <div class="alert-banner" [ngClass]="alertType() === 'success' ? 'alert-success' : 'alert-danger'">
-              <span>{{ alertMessage() }}</span>
-              <button class="alert-close-btn" (click)="clearAlert()">&times;</button>
-            </div>
-          }
-
           <div class="profile-layout animate-fade-in">
             <!-- Sidebar card Info -->
-            <div class="profile-card-left">
+            <div class="profile-card-left glass-card">
               <div class="avatar-huge">
                 <svg class="avatar-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -59,7 +52,7 @@ import { EmployeeService, Employee } from '../employee.service';
             </div>
 
             <!-- Form Edit Details -->
-            <div class="profile-card-right">
+            <div class="profile-card-right glass-card">
               <h3>Edit Profile Details</h3>
               <form (ngSubmit)="onSave()" #profileForm="ngForm" class="profile-edit-form">
                 <div class="form-row">
@@ -173,16 +166,12 @@ import { EmployeeService, Employee } from '../employee.service';
       }
     }
     .profile-card-left {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 32px 24px;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
       gap: 20px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
     }
     .avatar-huge {
       width: 96px;
@@ -241,11 +230,7 @@ import { EmployeeService, Employee } from '../employee.service';
     }
     
     .profile-card-right {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 32px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
       
       h3 {
         font-family: 'Outfit', sans-serif;
@@ -357,11 +342,10 @@ export class ProfileComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly employeeService = inject(EmployeeService);
   private readonly router = inject(Router);
+  private readonly notificationService = inject(NotificationService);
 
   // States
   readonly saving = signal(false);
-  readonly alertMessage = signal<string | null>(null);
-  readonly alertType = signal<'success' | 'danger'>('success');
 
   // Form Fields
   id = '';
@@ -403,7 +387,6 @@ export class ProfileComponent implements OnInit {
     if (!this.id || !this.name || !this.roleTitle || !this.department) return;
 
     this.saving.set(true);
-    this.alertMessage.set(null);
 
     const updatedEmployee: Employee = {
       id: this.id,
@@ -434,15 +417,10 @@ export class ProfileComponent implements OnInit {
   }
 
   showFeedback(message: string, type: 'success' | 'danger') {
-    this.alertMessage.set(message);
-    this.alertType.set(type);
-    
     if (type === 'success') {
-      setTimeout(() => this.clearAlert(), 4000);
+      this.notificationService.success('Success', message);
+    } else {
+      this.notificationService.error('Error', message);
     }
-  }
-
-  clearAlert() {
-    this.alertMessage.set(null);
   }
 }

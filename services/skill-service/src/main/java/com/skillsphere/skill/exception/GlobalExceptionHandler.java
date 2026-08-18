@@ -21,6 +21,11 @@ public class GlobalExceptionHandler {
         return createErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage(), request);
     }
 
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ResponseEntity<ErrorResponse> handleServiceUnavailable(ServiceUnavailableException ex, HttpServletRequest request) {
+        return createErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(AccountPendingApprovalException.class)
     public ResponseEntity<ErrorResponse> handleAccountPendingApproval(AccountPendingApprovalException ex, HttpServletRequest request) {
         return createErrorResponse(HttpStatus.FORBIDDEN, ex.getMessage(), request);

@@ -14,6 +14,7 @@ import com.skillsphere.skill.repository.EmployeeRepository;
 import com.skillsphere.skill.repository.EmployeeSkillRepository;
 import com.skillsphere.skill.repository.SkillRepository;
 import com.skillsphere.skill.repository.AppUserRepository;
+import com.skillsphere.skill.repository.CompetencyFrameworkRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,15 +30,18 @@ public class SkillService {
     private final EmployeeSkillRepository employeeSkillRepository;
     private final EmployeeRepository employeeRepository;
     private final AppUserRepository appUserRepository;
+    private final CompetencyFrameworkRepository frameworkRepository;
 
     public SkillService(SkillRepository skillRepository,
                         EmployeeSkillRepository employeeSkillRepository,
                         EmployeeRepository employeeRepository,
-                        AppUserRepository appUserRepository) {
+                        AppUserRepository appUserRepository,
+                        CompetencyFrameworkRepository frameworkRepository) {
         this.skillRepository = skillRepository;
         this.employeeSkillRepository = employeeSkillRepository;
         this.employeeRepository = employeeRepository;
         this.appUserRepository = appUserRepository;
+        this.frameworkRepository = frameworkRepository;
     }
 
     public List<SkillDTO> getAllSkills() {
@@ -86,8 +90,18 @@ public class SkillService {
                     return newEs;
                 });
 
+        boolean verifiedValue = false;
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+            String email = auth.getName();
+            com.skillsphere.skill.entity.AppUser caller = appUserRepository.findByEmail(email).orElse(null);
+            if (caller != null && caller.getRole() != com.skillsphere.skill.entity.Role.EMPLOYEE) {
+                verifiedValue = request.verified() != null ? request.verified() : false;
+            }
+        }
+
         employeeSkill.setProficiency(request.proficiency());
-        employeeSkill.setVerified(request.verified() != null ? request.verified() : false);
+        employeeSkill.setVerified(verifiedValue);
         employeeSkill.setUpdatedAt(Instant.now());
 
         EmployeeSkill saved = employeeSkillRepository.save(employeeSkill);
@@ -98,6 +112,7 @@ public class SkillService {
     }
 
     public List<EmployeeSkillDTO> getEmployeeSkills(UUID employeeId) {
+        validateUserPermission(employeeId);
         if (!employeeRepository.existsById(employeeId)) {
             throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
         }
@@ -108,6 +123,78 @@ public class SkillService {
 
     public long countDistinctSkillsTracked() {
         return employeeSkillRepository.countDistinctSkillsTracked();
+    }
+
+    public SkillDTO getSkillById(UUID id) {
+        Skill skill = skillRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Skill not found with id: " + id));
+        return mapToDTO(skill);
+    }
+
+    @Transactional
+    public SkillDTO updateSkill(UUID id, SkillDTO dto) {
+        Skill skill = skillRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Skill not found with id: " + id));
+
+        skillRepository.findByNameIgnoreCase(dto.name()).ifPresent(existing -> {
+            if (!existing.getId().equals(id)) {
+                throw new DuplicateResourceException("Skill with name '" + dto.name() + "' already exists");
+            }
+        });
+
+        SkillCategory category;
+        try {
+            category = SkillCategory.valueOf(dto.category().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid skill category. Supported: TECHNICAL, DOMAIN, SOFT");
+        }
+
+        skill.setName(dto.name());
+        skill.setCategory(category);
+
+        Skill updated = skillRepository.save(skill);
+        return mapToDTO(updated);
+    }
+
+    @Transactional
+    public void deleteSkill(UUID id) {
+        if (!skillRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Skill not found with id: " + id);
+        }
+        employeeSkillRepository.deleteBySkillId(id);
+        frameworkRepository.deleteBySkillId(id);
+        skillRepository.deleteById(id);
+    }
+
+    @Transactional
+    public void unmapEmployeeSkill(UUID employeeId, UUID skillId) {
+        validateUserPermission(employeeId);
+        if (!employeeRepository.existsById(employeeId)) {
+            throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
+        }
+        if (!skillRepository.existsById(skillId)) {
+            throw new ResourceNotFoundException("Skill not found with id: " + skillId);
+        }
+        EmployeeSkill es = employeeSkillRepository.findByEmployeeIdAndSkillId(employeeId, skillId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee skill mapping not found."));
+        employeeSkillRepository.delete(es);
+    }
+
+    @Transactional
+    public EmployeeSkillDTO verifyEmployeeSkill(UUID employeeId, UUID skillId) {
+        if (!employeeRepository.existsById(employeeId)) {
+            throw new ResourceNotFoundException("Employee not found with id: " + employeeId);
+        }
+        EmployeeSkill employeeSkill = employeeSkillRepository.findByEmployeeIdAndSkillId(employeeId, skillId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee skill mapping not found."));
+
+        employeeSkill.setVerified(true);
+        employeeSkill.setUpdatedAt(Instant.now());
+        EmployeeSkill saved = employeeSkillRepository.save(employeeSkill);
+        
+        Skill skill = skillRepository.findById(skillId).orElse(null);
+        saved.setSkill(skill);
+        return mapToEmployeeSkillDTO(saved);
     }
 
     @Transactional(readOnly = true)

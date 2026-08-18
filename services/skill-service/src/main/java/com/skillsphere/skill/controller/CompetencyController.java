@@ -30,4 +30,15 @@ public class CompetencyController {
         List<SkillGapDTO> gaps = competencyService.calculateSkillGaps(id);
         return ResponseEntity.ok(gaps);
     }
+
+    @PostMapping("/competency-frameworks")
+    public ResponseEntity<CompetencyFrameworkDTO> createCompetencyFramework(@RequestBody CompetencyFrameworkDTO dto) {
+        return ResponseEntity.ok(competencyService.createCompetencyFramework(dto));
+    }
+
+    @DeleteMapping("/competency-frameworks/{id}")
+    public ResponseEntity<Void> deleteCompetencyFramework(@PathVariable UUID id) {
+        competencyService.deleteCompetencyFramework(id);
+        return ResponseEntity.noContent().build();
+    }
 }

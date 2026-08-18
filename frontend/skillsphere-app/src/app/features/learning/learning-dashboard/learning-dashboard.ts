@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule, Router } from '@angular/router';
 import { LearningService, Enrollment, LearningStats } from '../learning.service';
 import { AuthService } from '../../../core/auth.service';
+import { NotificationService } from '../../../core/services/notification.service';
 import { SidebarComponent } from '../../../shared/layout/sidebar/sidebar';
 import { HeaderComponent } from '../../../shared/layout/header/header';
 
@@ -201,15 +202,11 @@ import { HeaderComponent } from '../../../shared/layout/header/header';
       gap: 24px;
     }
     .stat-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 24px;
       display: flex;
       align-items: center;
       gap: 20px;
       transition: all 0.3s ease;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
       
       &:hover {
         transform: translateY(-2px);
@@ -285,11 +282,7 @@ import { HeaderComponent } from '../../../shared/layout/header/header';
       }
     }
     .section-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 24px;
-      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
       
       h2 {
         font-size: 18px;
@@ -540,6 +533,7 @@ export class LearningDashboardComponent implements OnInit {
   protected readonly learningService = inject(LearningService);
   protected readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly notificationService = inject(NotificationService);
 
   readonly activeEnrollments = signal<Enrollment[]>([]);
   readonly completedEnrollments = signal<Enrollment[]>([]);
@@ -602,9 +596,9 @@ export class LearningDashboardComponent implements OnInit {
     this.learningService.updateProgress(enrollmentId, Number(progress)).subscribe({
       next: () => {
         this.refreshDashboard();
-        alert("Progress updated successfully!");
+        this.notificationService.success('Progress Saved', 'Progress updated successfully!');
       },
-      error: () => alert("Failed to update progress")
+      error: () => this.notificationService.error('Error', 'Failed to update progress')
     });
   }
 }

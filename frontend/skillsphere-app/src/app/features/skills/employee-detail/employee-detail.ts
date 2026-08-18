@@ -11,6 +11,7 @@ import {
   Skill 
 } from '../employee.service';
 import { AuthService } from '../../../core/auth.service';
+import { NotificationService } from '../../../core/services/notification.service';
 import { SidebarComponent } from '../../../shared/layout/sidebar/sidebar';
 import { HeaderComponent } from '../../../shared/layout/header/header';
 import { HexGaugeComponent } from '../../../shared/hex-gauge/hex-gauge';
@@ -308,10 +309,10 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
                       Course & Learning Paths
                     </button>
                     
-                    <button class="btn btn-secondary w-full stub-btn" (click)="onStubAlert('Certifications Expiration (Milestone 3)')">
+                    <a class="btn btn-secondary w-full stub-btn" [routerLink]="['/certifications/list']" [queryParams]="{ employeeId: employee()?.id }">
                       <svg class="stub-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                       Manage Certifications
-                    </button>
+                    </a>
                     
                     <button class="btn btn-secondary w-full stub-btn" (click)="onStubAlert('Career Mapping & Internal Postings (Milestone 4)')">
                       <svg class="stub-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path></svg>
@@ -398,9 +399,6 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
     
     /* Profile identity header */
     .profile-header-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 24px;
       display: flex;
       justify-content: space-between;
@@ -408,7 +406,6 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
       margin-bottom: 24px;
       flex-wrap: wrap;
       gap: 20px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
     }
     .profile-identity {
       display: flex;
@@ -565,12 +562,8 @@ import { StatusBadgeComponent } from '../../../shared/status-badge/status-badge'
       }
     }
     .section-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 24px;
       margin-bottom: 24px;
-      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
     }
     .card-header {
       display: flex;
@@ -726,6 +719,7 @@ export class EmployeeDetailComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly employeeService = inject(EmployeeService);
   protected readonly authService = inject(AuthService);
+  private readonly notificationService = inject(NotificationService);
 
   // Signals
   readonly employee = signal<Employee | null>(null);
@@ -818,7 +812,7 @@ export class EmployeeDetailComponent implements OnInit {
         this.newSkillProf = 5;
       },
       error: () => {
-        alert("Failed to map skill to profile");
+        this.notificationService.error('Mapping Failed', 'Failed to map skill to profile');
       }
     });
   }
@@ -838,7 +832,7 @@ export class EmployeeDetailComponent implements OnInit {
         this.assessScore = 80;
       },
       error: () => {
-        alert("Failed to submit assessment results");
+        this.notificationService.error('Submission Failed', 'Failed to submit assessment results');
       }
     });
   }
@@ -853,7 +847,10 @@ export class EmployeeDetailComponent implements OnInit {
   }
 
   onStubAlert(feature: string) {
-    alert(`This action triggers the ${feature} microservice. It is currently locked during Milestone 1.`);
+    this.notificationService.info(
+      'Locked Feature',
+      `This action triggers the ${feature} microservice. It is currently locked during Milestone 1.`
+    );
   }
 
   canEditRating(): boolean {
@@ -896,7 +893,7 @@ export class EmployeeDetailComponent implements OnInit {
 
     const rate = Number(this.tempRating);
     if (isNaN(rate) || rate < 1.0 || rate > 5.0) {
-      alert("Please enter a valid rating between 1.0 and 5.0");
+      this.notificationService.warning('Invalid Rating', 'Please enter a valid rating between 1.0 and 5.0');
       return;
     }
 
@@ -909,10 +906,10 @@ export class EmployeeDetailComponent implements OnInit {
       next: (res) => {
         this.employee.set(res);
         this.isEditingRating.set(false);
-        alert("Performance rating updated successfully!");
+        this.notificationService.success('Rating Updated', 'Performance rating updated successfully!');
       },
       error: () => {
-        alert("Failed to update performance rating");
+        this.notificationService.error('Update Failed', 'Failed to update performance rating');
       }
     });
   }

@@ -1,6 +1,7 @@
 package com.skillsphere.learning.service;
 
 import com.skillsphere.learning.client.SkillServiceClient;
+import com.skillsphere.learning.client.CertificationServiceClient;
 import com.skillsphere.learning.dto.CompleteEnrollmentRequest;
 import com.skillsphere.learning.dto.CourseEnrollmentRequest;
 import com.skillsphere.learning.dto.EnrollmentDTO;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,12 +46,18 @@ public class EnrollmentServiceTest {
     @Mock
     private SkillServiceClient skillServiceClient;
 
+    @Mock
+    private CertificationServiceClient certificationServiceClient;
+
+    @Mock
+    private CourseCertificateService courseCertificateService;
+
     private EnrollmentService enrollmentService;
 
     @BeforeEach
     void setUp() {
         enrollmentService = new EnrollmentService(
-                enrollmentRepository, courseRepository, learningPathRepository, learningPathProgressRepository, skillServiceClient
+                enrollmentRepository, courseRepository, learningPathRepository, learningPathProgressRepository, skillServiceClient, certificationServiceClient, courseCertificateService
         );
     }
 
@@ -204,5 +213,198 @@ public class EnrollmentServiceTest {
 
         assertEquals(50, progress);
         verify(learningPathProgressRepository, times(1)).save(any(LearningPathProgress.class));
+    }
+
+    @Test
+    void getEnrollmentsByCourse_Success() {
+        UUID courseId = UUID.randomUUID();
+        Enrollment e1 = new Enrollment();
+        e1.setCourseId(courseId);
+        
+        when(enrollmentRepository.findByCourseId(courseId)).thenReturn(List.of(e1));
+        
+        List<EnrollmentDTO> result = enrollmentService.getEnrollmentsByCourse(courseId);
+        
+        assertNotNull(result);
+        assertEquals(1, result.size());
+        assertEquals(courseId, result.get(0).courseId());
+    }
+
+    @Test
+    void deleteLearningDataByEmployeeId_Success() {
+        UUID employeeId = UUID.randomUUID();
+
+        enrollmentService.deleteLearningDataByEmployeeId(employeeId);
+
+        verify(enrollmentRepository, times(1)).deleteByEmployeeId(employeeId);
+        verify(learningPathProgressRepository, times(1)).deleteByEmployeeId(employeeId);
+    }
+
+    @Test
+    void getEnrollmentsByEmployee_AccessDeniedForDifferentEmployee() {
+        UUID employeeId = UUID.randomUUID();
+        
+        org.springframework.security.core.Authentication auth = mock(org.springframework.security.core.Authentication.class);
+        when(auth.isAuthenticated()).thenReturn(true);
+        when(auth.getName()).thenReturn("employee@skillsphere.com");
+        
+        org.springframework.security.core.authority.SimpleGrantedAuthority authority = new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_EMPLOYEE");
+        doReturn(List.of(authority)).when(auth).getAuthorities();
+        
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+        
+        try {
+            when(skillServiceClient.getEmployee(employeeId)).thenReturn(java.util.Map.of("email", "other@skillsphere.com"));
+            
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> {
+                enrollmentService.getEnrollmentsByEmployee(employeeId);
+            });
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void completeEnrollment_WithCertification_Success() {
+        UUID enrollmentId = UUID.randomUUID();
+        UUID employeeId = UUID.randomUUID();
+        UUID courseId = UUID.randomUUID();
+        UUID certId = UUID.randomUUID();
+
+        Enrollment enrollment = new Enrollment();
+        enrollment.setId(enrollmentId);
+        enrollment.setEmployeeId(employeeId);
+        enrollment.setCourseId(courseId);
+        enrollment.setStatus(EnrollmentStatus.ENROLLED);
+
+        Course course = new Course();
+        course.setId(courseId);
+        course.setTitle("Java Programming");
+        enrollment.setCourse(course);
+
+        when(enrollmentRepository.findById(enrollmentId)).thenReturn(Optional.of(enrollment));
+        when(enrollmentRepository.save(any(Enrollment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Mock certification lookup: returns an associated certification
+        java.util.Map<String, Object> certMap = new java.util.HashMap<>();
+        certMap.put("id", certId.toString());
+        certMap.put("name", "Java Cert");
+        when(certificationServiceClient.getCertificationsByCourse(courseId)).thenReturn(List.of(certMap));
+        when(certificationServiceClient.registerEmployeeCertification(eq(employeeId), eq(certId), any(LocalDate.class))).thenReturn(true);
+
+        CompleteEnrollmentRequest request = new CompleteEnrollmentRequest(95);
+        EnrollmentDTO result = enrollmentService.completeEnrollment(enrollmentId, request);
+
+        assertNotNull(result);
+        assertEquals("COMPLETED", result.status());
+        verify(certificationServiceClient, times(1)).registerEmployeeCertification(eq(employeeId), eq(certId), any(LocalDate.class));
+    }
+
+    @Test
+    void completeEnrollment_WithoutCertification_Success() {
+        UUID enrollmentId = UUID.randomUUID();
+        UUID employeeId = UUID.randomUUID();
+        UUID courseId = UUID.randomUUID();
+
+        Enrollment enrollment = new Enrollment();
+        enrollment.setId(enrollmentId);
+        enrollment.setEmployeeId(employeeId);
+        enrollment.setCourseId(courseId);
+        enrollment.setStatus(EnrollmentStatus.ENROLLED);
+
+        when(enrollmentRepository.findById(enrollmentId)).thenReturn(Optional.of(enrollment));
+        when(enrollmentRepository.save(any(Enrollment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Mock certification lookup: returns empty (no cert associated)
+        when(certificationServiceClient.getCertificationsByCourse(courseId)).thenReturn(Collections.emptyList());
+
+        CompleteEnrollmentRequest request = new CompleteEnrollmentRequest(90);
+        EnrollmentDTO result = enrollmentService.completeEnrollment(enrollmentId, request);
+
+        assertNotNull(result);
+        assertEquals("COMPLETED", result.status());
+        verify(certificationServiceClient, never()).registerEmployeeCertification(any(), any(), any());
+    }
+
+    @Test
+    void completeEnrollment_CertificationConflict_HandlesGracefully() {
+        UUID enrollmentId = UUID.randomUUID();
+        UUID employeeId = UUID.randomUUID();
+        UUID courseId = UUID.randomUUID();
+        UUID certId = UUID.randomUUID();
+
+        Enrollment enrollment = new Enrollment();
+        enrollment.setId(enrollmentId);
+        enrollment.setEmployeeId(employeeId);
+        enrollment.setCourseId(courseId);
+        enrollment.setStatus(EnrollmentStatus.ENROLLED);
+
+        when(enrollmentRepository.findById(enrollmentId)).thenReturn(Optional.of(enrollment));
+        when(enrollmentRepository.save(any(Enrollment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        java.util.Map<String, Object> certMap = new java.util.HashMap<>();
+        certMap.put("id", certId.toString());
+        when(certificationServiceClient.getCertificationsByCourse(courseId)).thenReturn(List.of(certMap));
+        // Conflict returns true (treated as idempotent success)
+        when(certificationServiceClient.registerEmployeeCertification(eq(employeeId), eq(certId), any(LocalDate.class))).thenReturn(true);
+
+        CompleteEnrollmentRequest request = new CompleteEnrollmentRequest(90);
+        EnrollmentDTO result = enrollmentService.completeEnrollment(enrollmentId, request);
+
+        assertNotNull(result);
+        assertEquals("COMPLETED", result.status());
+        verify(certificationServiceClient, times(1)).registerEmployeeCertification(eq(employeeId), eq(certId), any(LocalDate.class));
+    }
+
+    @Test
+    void completeEnrollment_CertificationServiceUnavailable_KeepsCompletionValid() {
+        UUID enrollmentId = UUID.randomUUID();
+        UUID employeeId = UUID.randomUUID();
+        UUID courseId = UUID.randomUUID();
+        UUID certId = UUID.randomUUID();
+
+        Enrollment enrollment = new Enrollment();
+        enrollment.setId(enrollmentId);
+        enrollment.setEmployeeId(employeeId);
+        enrollment.setCourseId(courseId);
+        enrollment.setStatus(EnrollmentStatus.ENROLLED);
+
+        when(enrollmentRepository.findById(enrollmentId)).thenReturn(Optional.of(enrollment));
+        when(enrollmentRepository.save(any(Enrollment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        java.util.Map<String, Object> certMap = new java.util.HashMap<>();
+        certMap.put("id", certId.toString());
+        when(certificationServiceClient.getCertificationsByCourse(courseId)).thenReturn(List.of(certMap));
+        // Unavailable throws exception
+        when(certificationServiceClient.registerEmployeeCertification(eq(employeeId), eq(certId), any(LocalDate.class)))
+                .thenThrow(new com.skillsphere.learning.exception.ServiceUnavailableException("Unreachable"));
+
+        CompleteEnrollmentRequest request = new CompleteEnrollmentRequest(90);
+        // Completion must succeed even if integration fails
+        EnrollmentDTO result = enrollmentService.completeEnrollment(enrollmentId, request);
+
+        assertNotNull(result);
+        assertEquals("COMPLETED", result.status());
+        verify(certificationServiceClient, times(1)).registerEmployeeCertification(eq(employeeId), eq(certId), any(LocalDate.class));
+    }
+
+    @Test
+    void completeEnrollment_FailsPassingScoreThreshold() {
+        UUID enrollmentId = UUID.randomUUID();
+        UUID employeeId = UUID.randomUUID();
+
+        Enrollment enrollment = new Enrollment();
+        enrollment.setId(enrollmentId);
+        enrollment.setEmployeeId(employeeId);
+        enrollment.setStatus(EnrollmentStatus.ENROLLED);
+
+        when(enrollmentRepository.findById(enrollmentId)).thenReturn(Optional.of(enrollment));
+
+        CompleteEnrollmentRequest request = new CompleteEnrollmentRequest(60); // failing score
+
+        assertThrows(IllegalArgumentException.class, () -> 
+            enrollmentService.completeEnrollment(enrollmentId, request)
+        );
+        verify(enrollmentRepository, never()).save(any());
     }
 }

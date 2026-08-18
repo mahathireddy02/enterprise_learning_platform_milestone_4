@@ -7,4 +7,5 @@ import java.util.UUID;
 
 public interface CompetencyFrameworkRepository extends JpaRepository<CompetencyFramework, UUID> {
     List<CompetencyFramework> findByRoleNameIgnoreCase(String roleName);
+    void deleteBySkillId(UUID skillId);
 }

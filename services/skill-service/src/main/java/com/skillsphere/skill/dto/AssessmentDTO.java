@@ -9,5 +9,7 @@ public record AssessmentDTO(
     String skillOrTopic,
     Integer score,
     Boolean passed,
-    Instant takenAt
+    Instant takenAt,
+    Boolean verified,
+    String verifiedBy
 ) {}

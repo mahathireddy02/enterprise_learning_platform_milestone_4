@@ -5,6 +5,12 @@ import com.skillsphere.skill.entity.Employee;
 import com.skillsphere.skill.exception.ResourceNotFoundException;
 import com.skillsphere.skill.repository.EmployeeRepository;
 import com.skillsphere.skill.repository.AppUserRepository;
+import com.skillsphere.skill.client.LearningServiceClient;
+import com.skillsphere.skill.client.CertificationServiceClient;
+import com.skillsphere.skill.repository.EmployeeSkillRepository;
+import com.skillsphere.skill.repository.AssessmentRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -16,25 +22,57 @@ import java.util.UUID;
 @Service
 public class EmployeeService {
 
+    private static final Logger log = LoggerFactory.getLogger(EmployeeService.class);
+
     private final EmployeeRepository employeeRepository;
     private final AppUserRepository appUserRepository;
+    private final EmployeeSkillRepository employeeSkillRepository;
+    private final AssessmentRepository assessmentRepository;
+    private final LearningServiceClient learningServiceClient;
+    private final CertificationServiceClient certificationServiceClient;
 
-    public EmployeeService(EmployeeRepository employeeRepository, AppUserRepository appUserRepository) {
+    public EmployeeService(EmployeeRepository employeeRepository,
+                           AppUserRepository appUserRepository,
+                           EmployeeSkillRepository employeeSkillRepository,
+                           AssessmentRepository assessmentRepository,
+                           LearningServiceClient learningServiceClient,
+                           CertificationServiceClient certificationServiceClient) {
         this.employeeRepository = employeeRepository;
         this.appUserRepository = appUserRepository;
+        this.employeeSkillRepository = employeeSkillRepository;
+        this.assessmentRepository = assessmentRepository;
+        this.learningServiceClient = learningServiceClient;
+        this.certificationServiceClient = certificationServiceClient;
     }
 
-    public Page<EmployeeDTO> getAllEmployees(String department, Pageable pageable) {
+    public Page<EmployeeDTO> getAllEmployees(
+            String department,
+            String roleTitle,
+            Integer experienceMin,
+            Integer experienceMax,
+            java.util.List<UUID> skills,
+            Pageable pageable) {
         Page<Employee> employeePage;
-        if (department != null && !department.isBlank()) {
-            employeePage = employeeRepository.findByDepartmentIgnoreCase(department, pageable);
+        if (skills != null && !skills.isEmpty()) {
+            employeePage = employeeRepository.findFilteredWithSkills(
+                    department, roleTitle, experienceMin, experienceMax, skills, pageable);
         } else {
-            employeePage = employeeRepository.findAll(pageable);
+            employeePage = employeeRepository.findFiltered(
+                    department, roleTitle, experienceMin, experienceMax, pageable);
         }
         return employeePage.map(this::mapToDTO);
     }
 
+    public java.util.List<String> getUniqueDepartments() {
+        return employeeRepository.findDistinctDepartments();
+    }
+
+    public java.util.List<String> getUniqueRoles() {
+        return employeeRepository.findDistinctRoleTitles();
+    }
+
     public EmployeeDTO getEmployeeById(UUID id) {
+        validateUserPermission(id);
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
         return mapToDTO(employee);
@@ -58,6 +96,7 @@ public class EmployeeService {
 
     @Transactional
     public EmployeeDTO updateEmployee(UUID id, EmployeeDTO dto) {
+        validateUserPermission(id);
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
 
@@ -95,12 +134,50 @@ public class EmployeeService {
         if (!employeeRepository.existsById(id)) {
             throw new ResourceNotFoundException("Employee not found with id: " + id);
         }
-        
+
+        log.info("Employee deletion initiated for ID: {}", id);
+
+        try {
+            log.info("Employee learning cleanup initiated for ID: {}", id);
+            learningServiceClient.deleteLearningData(id);
+            log.info("Employee learning cleanup completed for ID: {}", id);
+
+            log.info("Employee certification cleanup initiated for ID: {}", id);
+            certificationServiceClient.deleteCertificationData(id);
+            log.info("Employee certification cleanup completed for ID: {}", id);
+        } catch (Exception e) {
+            log.error("Employee cleanup failed for ID: {}. Error: {}", id, e.getMessage());
+            throw e;
+        }
+
+        // Delete local employee skills junction records
+        employeeSkillRepository.deleteByEmployeeId(id);
+
+        // Delete local employee assessments records
+        assessmentRepository.deleteByEmployeeId(id);
+
         // Delete associated AppUser
         appUserRepository.findByEmployeeId(id).ifPresent(appUserRepository::delete);
 
         // Delete employee
         employeeRepository.deleteById(id);
+
+        log.info("Employee deletion completed for ID: {}", id);
+    }
+
+    private void validateUserPermission(UUID employeeId) {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+            String email = auth.getName();
+            com.skillsphere.skill.entity.AppUser caller = appUserRepository.findByEmail(email)
+                    .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("User context not found."));
+            
+            if (caller.getRole() == com.skillsphere.skill.entity.Role.EMPLOYEE) {
+                if (caller.getEmployeeId() == null || !caller.getEmployeeId().equals(employeeId)) {
+                    throw new org.springframework.security.access.AccessDeniedException("Access Denied: Employees can only access their own profile details.");
+                }
+            }
+        }
     }
 
     public EmployeeDTO mapToDTO(Employee employee) {

@@ -8,5 +8,6 @@ import java.util.UUID;
 
 public interface AssessmentRepository extends JpaRepository<Assessment, UUID> {
     List<Assessment> findByEmployeeId(UUID employeeId);
+    void deleteByEmployeeId(UUID employeeId);
     long countByTakenAtAfter(Instant startOfPeriod);
 }

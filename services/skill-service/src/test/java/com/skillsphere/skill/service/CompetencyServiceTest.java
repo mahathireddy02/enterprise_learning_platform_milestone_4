@@ -5,6 +5,7 @@ import com.skillsphere.skill.entity.*;
 import com.skillsphere.skill.repository.CompetencyFrameworkRepository;
 import com.skillsphere.skill.repository.EmployeeRepository;
 import com.skillsphere.skill.repository.EmployeeSkillRepository;
+import com.skillsphere.skill.repository.SkillRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,11 +32,17 @@ public class CompetencyServiceTest {
     @Mock
     private EmployeeSkillRepository employeeSkillRepository;
 
+    @Mock
+    private com.skillsphere.skill.repository.AppUserRepository appUserRepository;
+
+    @Mock
+    private SkillRepository skillRepository;
+
     private CompetencyService competencyService;
 
     @BeforeEach
     void setUp() {
-        competencyService = new CompetencyService(frameworkRepository, employeeRepository, employeeSkillRepository);
+        competencyService = new CompetencyService(frameworkRepository, employeeRepository, employeeSkillRepository, appUserRepository, skillRepository);
     }
 
     @Test
@@ -108,5 +115,32 @@ public class CompetencyServiceTest {
         assertEquals(0, springGap.actualLevel());
         assertEquals(8, springGap.requiredLevel());
         assertEquals(8, springGap.gap());
+    }
+
+    @Test
+    void calculateSkillGaps_AccessDeniedForDifferentEmployee() {
+        UUID employeeId = UUID.randomUUID();
+        UUID callerEmployeeId = UUID.randomUUID();
+        
+        org.springframework.security.core.Authentication auth = mock(org.springframework.security.core.Authentication.class);
+        when(auth.isAuthenticated()).thenReturn(true);
+        when(auth.getName()).thenReturn("caller@example.com");
+        
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+        
+        try {
+            AppUser caller = new AppUser();
+            caller.setEmail("caller@example.com");
+            caller.setRole(Role.EMPLOYEE);
+            caller.setEmployeeId(callerEmployeeId);
+            
+            when(appUserRepository.findByEmail("caller@example.com")).thenReturn(Optional.of(caller));
+            
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> {
+                competencyService.calculateSkillGaps(employeeId);
+            });
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 }

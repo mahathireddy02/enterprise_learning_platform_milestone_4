@@ -40,11 +40,26 @@ public class EmployeeController {
     @GetMapping
     public ResponseEntity<Page<EmployeeDTO>> getEmployees(
             @RequestParam(required = false) String department,
+            @RequestParam(required = false) String roleTitle,
+            @RequestParam(required = false) Integer experienceMin,
+            @RequestParam(required = false) Integer experienceMax,
+            @RequestParam(required = false) java.util.List<UUID> skills,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("name").ascending());
-        Page<EmployeeDTO> employees = employeeService.getAllEmployees(department, pageable);
+        Page<EmployeeDTO> employees = employeeService.getAllEmployees(
+                department, roleTitle, experienceMin, experienceMax, skills, pageable);
         return ResponseEntity.ok(employees);
+    }
+
+    @GetMapping("/departments")
+    public ResponseEntity<java.util.List<String>> getDepartments() {
+        return ResponseEntity.ok(employeeService.getUniqueDepartments());
+    }
+
+    @GetMapping("/roles")
+    public ResponseEntity<java.util.List<String>> getRoles() {
+        return ResponseEntity.ok(employeeService.getUniqueRoles());
     }
 
     @GetMapping("/{id}")
@@ -90,6 +105,16 @@ public class EmployeeController {
                 appUserRepository.countByApprovedFalse()
         );
         return ResponseEntity.ok(stats);
+    }
+
+    @GetMapping("/{id}/role")
+    public ResponseEntity<String> getEmployeeRole(@PathVariable UUID id) {
+        EmployeeDTO employee = employeeService.getEmployeeById(id);
+        java.util.Optional<com.skillsphere.skill.entity.AppUser> userOpt = appUserRepository.findByEmail(employee.email());
+        if (userOpt.isPresent()) {
+            return ResponseEntity.ok(userOpt.get().getRole().name());
+        }
+        return ResponseEntity.ok("EMPLOYEE");
     }
 
     public record DashboardStats(

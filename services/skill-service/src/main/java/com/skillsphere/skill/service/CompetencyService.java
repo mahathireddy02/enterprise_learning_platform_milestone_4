@@ -9,6 +9,8 @@ import com.skillsphere.skill.exception.ResourceNotFoundException;
 import com.skillsphere.skill.repository.CompetencyFrameworkRepository;
 import com.skillsphere.skill.repository.EmployeeRepository;
 import com.skillsphere.skill.repository.EmployeeSkillRepository;
+import com.skillsphere.skill.repository.AppUserRepository;
+import com.skillsphere.skill.repository.SkillRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -24,13 +26,19 @@ public class CompetencyService {
     private final CompetencyFrameworkRepository frameworkRepository;
     private final EmployeeRepository employeeRepository;
     private final EmployeeSkillRepository employeeSkillRepository;
+    private final AppUserRepository appUserRepository;
+    private final SkillRepository skillRepository;
 
     public CompetencyService(CompetencyFrameworkRepository frameworkRepository,
                              EmployeeRepository employeeRepository,
-                             EmployeeSkillRepository employeeSkillRepository) {
+                             EmployeeSkillRepository employeeSkillRepository,
+                             AppUserRepository appUserRepository,
+                             SkillRepository skillRepository) {
         this.frameworkRepository = frameworkRepository;
         this.employeeRepository = employeeRepository;
         this.employeeSkillRepository = employeeSkillRepository;
+        this.appUserRepository = appUserRepository;
+        this.skillRepository = skillRepository;
     }
 
     public List<CompetencyFrameworkDTO> getFrameworkByRole(String role) {
@@ -40,7 +48,31 @@ public class CompetencyService {
                 .collect(Collectors.toList());
     }
 
+    @org.springframework.transaction.annotation.Transactional
+    public CompetencyFrameworkDTO createCompetencyFramework(CompetencyFrameworkDTO dto) {
+        com.skillsphere.skill.entity.Skill skill = skillRepository.findById(dto.skillId())
+                .orElseThrow(() -> new ResourceNotFoundException("Skill not found with id: " + dto.skillId()));
+
+        CompetencyFramework cf = new CompetencyFramework();
+        cf.setRoleName(dto.roleName());
+        cf.setSkillId(dto.skillId());
+        cf.setRequiredLevel(dto.requiredLevel());
+        
+        CompetencyFramework saved = frameworkRepository.save(cf);
+        saved.setSkill(skill);
+        return mapToDTO(saved);
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteCompetencyFramework(UUID id) {
+        if (!frameworkRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Competency framework not found with id: " + id);
+        }
+        frameworkRepository.deleteById(id);
+    }
+
     public List<SkillGapDTO> calculateSkillGaps(UUID employeeId) {
+        validateUserPermission(employeeId);
         Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + employeeId));
 
@@ -75,6 +107,21 @@ public class CompetencyService {
         }
 
         return gaps;
+    }
+
+    private void validateUserPermission(UUID employeeId) {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+            String email = auth.getName();
+            com.skillsphere.skill.entity.AppUser caller = appUserRepository.findByEmail(email)
+                    .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("User context not found."));
+            
+            if (caller.getRole() == com.skillsphere.skill.entity.Role.EMPLOYEE) {
+                if (caller.getEmployeeId() == null || !caller.getEmployeeId().equals(employeeId)) {
+                    throw new org.springframework.security.access.AccessDeniedException("Access Denied: Employees can only check their own skill gaps.");
+                }
+            }
+        }
     }
 
     private CompetencyFrameworkDTO mapToDTO(CompetencyFramework cf) {

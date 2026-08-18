@@ -15,7 +15,7 @@
     <artifactId>skill-service</artifactId>
     <version>1.0.0</version>
     <name>skill-service</name>
-    <description>SkillSphere Nexus Employee Skill Service</description>
+    <description>Enterprise Learning Platform with Skill and Career Guidance System Employee Skill Service</description>
 
     <properties>
         <java.version>17</java.version>
@@ -93,6 +93,9 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <jvmArguments>-Xmx128m -Xms64m -XX:+TieredCompilation -XX:TieredStopAtLevel=1</jvmArguments>
+                </configuration>
             </plugin>
         </plugins>
     </build>

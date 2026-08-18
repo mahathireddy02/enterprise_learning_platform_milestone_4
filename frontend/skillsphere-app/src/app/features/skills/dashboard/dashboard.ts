@@ -8,6 +8,7 @@ import { StatCardComponent } from '../../../shared/stat-card/stat-card';
 import { AuthService } from '../../../core/auth.service';
 import { EmployeeService, Skill, EmployeeSkill, Employee } from '../employee.service';
 import { LearningService } from '../../learning/learning.service';
+import { NotificationService } from '../../../core/services/notification.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -33,14 +34,6 @@ import { LearningService } from '../../learning/learning.service';
         />
         
         <main class="main-content">
-          <!-- Notification Alert -->
-          @if (alertMessage()) {
-            <div class="alert-banner" [ngClass]="alertType() === 'success' ? 'alert-success' : 'alert-danger'">
-              <span>{{ alertMessage() }}</span>
-              <button class="alert-close-btn" (click)="clearAlert()">&times;</button>
-            </div>
-          }
-
           <!-- ==================== ADMIN DASHBOARD ==================== -->
           @if (authService.role() === 'ADMIN') {
             <div class="dashboard-section animate-fade-in">
@@ -277,6 +270,49 @@ import { LearningService } from '../../learning/learning.service';
                 />
               </div>
 
+              <!-- Connected Growth Journey Pipeline -->
+              <div class="dashboard-card-full glass-card animate-fade-in" style="margin-bottom: 24px;">
+                <h3>Your Growth Journey Loop</h3>
+                <div class="connected-journey-row">
+                  <!-- Node 1: Skills -->
+                  <div class="journey-node" style="border-left: 3px solid var(--primary-accent);">
+                    <span style="font-size: 10px; font-weight: bold; color: var(--primary-accent);">CAPABILITY</span>
+                    <span style="font-size: 14px; font-weight: 700; color: #fff;">{{ mySkills().length }} Mapped Skills</span>
+                    <span style="font-size: 11px; color: var(--text-muted);">Self-reported & Verified</span>
+                  </div>
+                  
+                  <!-- Arrow 1 -->
+                  <div style="color: var(--text-muted); font-size: 18px;">➜</div>
+                  
+                  <!-- Node 2: Learning -->
+                  <div class="journey-node" style="border-left: 3px solid #a855f7;">
+                    <span style="font-size: 10px; font-weight: bold; color: #a855f7;">DEVELOPMENT</span>
+                    <span style="font-size: 14px; font-weight: 700; color: #fff;">{{ learningStats().activeEnrollmentsCount }} Active Courses</span>
+                    <span style="font-size: 11px; color: var(--text-muted);">{{ learningStats().completedCoursesCount }} Completed</span>
+                  </div>
+                  
+                  <!-- Arrow 2 -->
+                  <div style="color: var(--text-muted); font-size: 18px;">➜</div>
+                  
+                  <!-- Node 3: Validation (Certifications) -->
+                  <div class="journey-node" style="border-left: 3px solid #10b981;">
+                    <span style="font-size: 10px; font-weight: bold; color: #10b981;">VALIDATION</span>
+                    <span style="font-size: 14px; font-weight: 700; color: #fff;">Certifications</span>
+                    <span style="font-size: 11px; color: var(--text-muted);">Active & Verified</span>
+                  </div>
+                  
+                  <!-- Arrow 3 -->
+                  <div style="color: var(--text-muted); font-size: 18px;">➜</div>
+                  
+                  <!-- Node 4: Career Growth -->
+                  <div class="journey-node" style="border-left: 3px solid #3b82f6;">
+                    <span style="font-size: 10px; font-weight: bold; color: #3b82f6;">GROWTH</span>
+                    <span style="font-size: 14px; font-weight: 700; color: #fff;">{{ employeeProfile()?.roleTitle || 'Developer' }}</span>
+                    <span style="font-size: 11px; color: var(--text-muted);">Target progression track</span>
+                  </div>
+                </div>
+              </div>
+
               <!-- Skill Mapping and Course List -->
               <div class="employee-dashboard-grid">
                 <!-- My Skills Column -->
@@ -417,9 +453,6 @@ import { LearningService } from '../../learning/learning.service';
       margin: 0;
     }
     .dashboard-card-full, .dashboard-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
       padding: 24px;
       display: flex;
       flex-direction: column;
@@ -918,6 +951,7 @@ export class DashboardComponent implements OnInit {
   private readonly employeeService = inject(EmployeeService);
   private readonly learningService = inject(LearningService);
   private readonly router = inject(Router);
+  private readonly notificationService = inject(NotificationService);
 
   // States
   readonly adminStats = signal<any>({ employeesCount: 0, hrManagersCount: 0, skillsCount: 0, pendingApprovalsCount: 0 });
@@ -932,10 +966,6 @@ export class DashboardComponent implements OnInit {
   readonly mySkills = signal<EmployeeSkill[]>([]);
   readonly myEnrollments = signal<any[]>([]);
   readonly learningStats = signal<any>({ activeEnrollmentsCount: 0, completedCoursesCount: 0, completedLearningPathsCount: 0 });
-  
-  // Alert/Feedback state
-  readonly alertMessage = signal<string | null>(null);
-  readonly alertType = signal<'success' | 'danger'>('success');
 
   // Skill Mapping State
   readonly showSkillForm = signal(false);
@@ -1107,16 +1137,10 @@ export class DashboardComponent implements OnInit {
 
   // --- GENERAL FEEDBACK HELPERS ---
   showFeedback(message: string, type: 'success' | 'danger') {
-    this.alertMessage.set(message);
-    this.alertType.set(type);
-    
-    // Auto clear success alerts after 4s
     if (type === 'success') {
-      setTimeout(() => this.clearAlert(), 4000);
+      this.notificationService.success('Success', message);
+    } else {
+      this.notificationService.error('Error', message);
     }
-  }
-
-  clearAlert() {
-    this.alertMessage.set(null);
   }
 }

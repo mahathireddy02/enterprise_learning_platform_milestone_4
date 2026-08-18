@@ -69,7 +69,15 @@ export class EmployeeService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = 'http://localhost:8081/api/v1';
 
-  getEmployees(department?: string, page = 0, size = 20): Observable<PaginatedResponse<Employee>> {
+  getEmployees(
+    department?: string,
+    page = 0,
+    size = 20,
+    roleTitle?: string,
+    experienceMin?: number,
+    experienceMax?: number,
+    skills?: string[]
+  ): Observable<PaginatedResponse<Employee>> {
     let params = new HttpParams()
       .set('page', page.toString())
       .set('size', size.toString());
@@ -77,8 +85,28 @@ export class EmployeeService {
     if (department && department.trim() !== '') {
       params = params.set('department', department);
     }
+    if (roleTitle && roleTitle.trim() !== '') {
+      params = params.set('roleTitle', roleTitle);
+    }
+    if (experienceMin !== undefined && experienceMin !== null) {
+      params = params.set('experienceMin', experienceMin.toString());
+    }
+    if (experienceMax !== undefined && experienceMax !== null) {
+      params = params.set('experienceMax', experienceMax.toString());
+    }
+    if (skills && skills.length > 0) {
+      params = params.set('skills', skills.join(','));
+    }
     
     return this.http.get<PaginatedResponse<Employee>>(`${this.baseUrl}/employees`, { params });
+  }
+
+  getDepartments(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/employees/departments`);
+  }
+
+  getRoles(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/employees/roles`);
   }
 
   getEmployeeById(id: string): Observable<Employee> {

@@ -56,13 +56,13 @@ public class AuthService {
 
         UUID employeeId = null;
 
-        // If employee details are provided, create an Employee record
-        if (role == Role.EMPLOYEE || (request.name() != null && !request.name().isBlank())) {
+        // Create an Employee record for all roles to allow participation in learning flows
+        if (true) {
             Employee employee = new Employee();
-            employee.setName(request.name() != null ? request.name() : "Unnamed Employee");
+            employee.setName(request.name() != null && !request.name().isBlank() ? request.name() : request.email().split("@")[0]);
             employee.setEmail(request.email());
-            employee.setRoleTitle(request.roleTitle() != null ? request.roleTitle() : "Software Engineer");
-            employee.setDepartment(request.department() != null ? request.department() : "Engineering");
+            employee.setRoleTitle(request.roleTitle() != null && !request.roleTitle().isBlank() ? request.roleTitle() : role.name());
+            employee.setDepartment(request.department() != null && !request.department().isBlank() ? request.department() : "Management");
             employee.setExperienceYears(request.experienceYears() != null ? request.experienceYears() : 0);
             employee.setRating(BigDecimal.valueOf(5.00)); // default rating
             employee = employeeRepository.save(employee);

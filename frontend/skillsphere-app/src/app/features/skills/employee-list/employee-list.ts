@@ -1,10 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
-import { EmployeeService, Employee, DashboardStats } from '../employee.service';
+import { EmployeeService, Employee, DashboardStats, Skill } from '../employee.service';
 import { AuthService } from '../../../core/auth.service';
 import { SidebarComponent } from '../../../shared/layout/sidebar/sidebar';
+import { NotificationService } from '../../../core/services/notification.service';
+import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { HeaderComponent } from '../../../shared/layout/header/header';
 import { StatCardComponent } from '../../../shared/stat-card/stat-card';
 
@@ -54,6 +56,103 @@ import { StatCardComponent } from '../../../shared/stat-card/stat-card';
             />
           </div>
 
+          @if (authService.role() === 'ADMIN' || authService.role() === 'HR_MANAGER') {
+            <!-- Advanced Filters Section -->
+            <div class="filters-card glass-card animate-fade-in">
+              <div class="filters-grid-fields">
+                <div class="filter-field">
+                  <label for="deptFilter">Department</label>
+                  <div class="select-wrapper">
+                    <select id="deptFilter" class="form-control select-field" [(ngModel)]="selectedDept">
+                      <option value="">All Departments</option>
+                      @for (dept of departments(); track dept) {
+                        <option [value]="dept">{{ dept }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                <div class="filter-field">
+                  <label for="roleFilter">Role</label>
+                  <div class="select-wrapper">
+                    <select id="roleFilter" class="form-control select-field" [(ngModel)]="selectedRole">
+                      <option value="">All Roles</option>
+                      @for (role of roles(); track role) {
+                        <option [value]="role">{{ role }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                <div class="filter-field">
+                  <label for="expFilter">Experience</label>
+                  <div class="select-wrapper">
+                    <select id="expFilter" class="form-control select-field" [(ngModel)]="selectedExperience">
+                      <option value="">All Experience</option>
+                      <option value="0-2">0–2 years</option>
+                      <option value="3-5">3–5 years</option>
+                      <option value="6-10">6–10 years</option>
+                      <option value="10+">10+ years</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="filter-field">
+                  <label>Skills</label>
+                  <div class="custom-multiselect">
+                    <button type="button" class="form-control select-btn" (click)="toggleSkillsDropdown($event)">
+                      <span class="btn-text">{{ getSkillsSelectLabel() }}</span>
+                      <svg class="chevron-icon" [class.open]="showSkillsDropdown()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                      </svg>
+                    </button>
+                    
+                    @if (showSkillsDropdown()) {
+                      <div class="skills-dropdown-menu" (click)="$event.stopPropagation()">
+                        <input 
+                          type="text" 
+                          class="form-control search-skills-input" 
+                          placeholder="Search skills..." 
+                          [ngModel]="skillSearchQuery()"
+                          (ngModelChange)="skillSearchQuery.set($event)"
+                        />
+                        <div class="options-list">
+                          @for (skill of filteredSkills(); track skill.id) {
+                            <label class="option-item">
+                              <input 
+                                type="checkbox" 
+                                class="skill-checkbox"
+                                [checked]="selectedSkills().includes(skill.id)" 
+                                (change)="toggleSkillSelection(skill.id)"
+                              />
+                              <span class="checkbox-label">{{ skill.name }}</span>
+                            </label>
+                          } @empty {
+                            <div class="no-options">No skills found</div>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <div class="filter-actions-row">
+                <span class="matching-count">
+                  @if (loading()) {
+                    Loading...
+                  } @else {
+                    {{ totalElements() }} matching employees found
+                  }
+                </span>
+                <div class="btn-group">
+                  <button class="btn btn-secondary" (click)="clearFilters()">Clear Filters</button>
+                  <button class="btn btn-primary" (click)="applyFilters()">Apply Filters</button>
+                </div>
+              </div>
+            </div>
+          }
+
           <!-- Table Actions -->
           <div class="actions-panel">
             <div class="filters-group">
@@ -70,18 +169,7 @@ import { StatCardComponent } from '../../../shared/stat-card/stat-card';
                   (ngModelChange)="onSearchChange()"
                 />
               </div>
-              
-              <div class="select-wrapper">
-                <select class="form-control select-dept" [(ngModel)]="selectedDept" (change)="loadEmployees()">
-                  <option value="">All Departments</option>
-                  <option value="Engineering">Engineering</option>
-                  <option value="HR">HR</option>
-                  <option value="Product">Product</option>
-                  <option value="Sales">Sales</option>
-                </select>
-              </div>
             </div>
-            
           </div>
 
           <!-- Employees Table -->
@@ -97,7 +185,10 @@ import { StatCardComponent } from '../../../shared/stat-card/stat-card';
                 <line x1="8" y1="12" x2="16" y2="12"></line>
               </svg>
               <h3>No employees found</h3>
-              <p>No employees matched your criteria. Select another department or adjust search query.</p>
+              <p>No employees matched your criteria. Adjust your filters or search query.</p>
+              @if (authService.role() === 'ADMIN' || authService.role() === 'HR_MANAGER') {
+                <button class="btn btn-secondary btn-sm mt-12" (click)="clearFilters()">Clear Filters</button>
+              }
             </div>
           } @else {
             <div class="table-container animate-fade-in">
@@ -346,12 +437,164 @@ import { StatCardComponent } from '../../../shared/stat-card/stat-card';
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+
+    /* Filter section styles */
+    .filters-card {
+      padding: 20px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .filters-grid-fields {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      width: 100%;
+    }
+    .filter-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .filter-field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .select-field {
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 16px;
+      padding-right: 36px;
+    }
+    .custom-multiselect {
+      position: relative;
+      width: 100%;
+    }
+    .select-btn {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      background-color: var(--bg-main);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 10px 14px;
+      height: 42px;
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+    }
+    .btn-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex-grow: 1;
+    }
+    .chevron-icon {
+      width: 16px;
+      height: 16px;
+      color: var(--text-muted);
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+    .chevron-icon.open {
+      transform: rotate(180deg);
+    }
+    .skills-dropdown-menu {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 100%;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      margin-top: 4px;
+      z-index: 100;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .search-skills-input {
+      padding: 6px 10px;
+      font-size: 13px;
+      background-color: var(--bg-main);
+      height: 32px;
+    }
+    .options-list {
+      max-height: 160px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .option-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      border-radius: 4px;
+      transition: background-color 0.2s;
+    }
+    .option-item:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .skill-checkbox {
+      cursor: pointer;
+    }
+    .checkbox-label {
+      user-select: none;
+    }
+    .no-options {
+      padding: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .filter-actions-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 8px;
+      border-top: 1px solid var(--border-color);
+      padding-top: 12px;
+    }
+    .matching-count {
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .btn-group {
+      display: flex;
+      gap: 12px;
+    }
+    .mt-12 {
+      margin-top: 12px;
+    }
   `]
 })
 export class EmployeeListComponent implements OnInit {
   private readonly employeeService = inject(EmployeeService);
   protected readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly notificationService = inject(NotificationService);
+  private readonly confirmationService = inject(ConfirmationService);
 
   // Signals
   readonly stats = signal<DashboardStats>({
@@ -369,11 +612,40 @@ export class EmployeeListComponent implements OnInit {
   // Filter bindings
   searchQuery = '';
   selectedDept = '';
+  selectedRole = '';
+  selectedExperience = '';
+  selectedSkills = signal<string[]>([]);
+
+  // Dropdown options
+  departments = signal<string[]>([]);
+  roles = signal<string[]>([]);
+  allSkills = signal<Skill[]>([]);
+
+  // Skill dropdown UI
+  showSkillsDropdown = signal(false);
+  skillSearchQuery = signal('');
+
+  filteredSkills = computed(() => {
+    const q = this.skillSearchQuery().toLowerCase().trim();
+    if (!q) return this.allSkills();
+    return this.allSkills().filter(s => s.name.toLowerCase().includes(q));
+  });
 
   filteredEmployees = signal<Employee[]>([]);
 
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent) {
+    if (this.showSkillsDropdown()) {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.custom-multiselect')) {
+        this.showSkillsDropdown.set(false);
+      }
+    }
+  }
+
   ngOnInit() {
     this.loadStats();
+    this.loadFilterOptions();
     this.loadEmployees();
   }
 
@@ -384,9 +656,44 @@ export class EmployeeListComponent implements OnInit {
     });
   }
 
+  loadFilterOptions() {
+    if (this.authService.role() === 'ADMIN' || this.authService.role() === 'HR_MANAGER') {
+      this.employeeService.getDepartments().subscribe({
+        next: (depts) => this.departments.set(depts)
+      });
+      this.employeeService.getRoles().subscribe({
+        next: (rolesList) => this.roles.set(rolesList)
+      });
+      this.employeeService.getAllSkills().subscribe({
+        next: (skillsList) => this.allSkills.set(skillsList)
+      });
+    }
+  }
+
+  getExperienceRange(): { min?: number, max?: number } {
+    switch (this.selectedExperience) {
+      case '0-2': return { min: 0, max: 2 };
+      case '3-5': return { min: 3, max: 5 };
+      case '6-10': return { min: 6, max: 10 };
+      case '10+': return { min: 10, max: 100 };
+      default: return {};
+    }
+  }
+
   loadEmployees() {
     this.loading.set(true);
-    this.employeeService.getEmployees(this.selectedDept, this.pageIndex(), 10).subscribe({
+    const exp = this.getExperienceRange();
+    const isHrOrAdmin = this.authService.role() === 'ADMIN' || this.authService.role() === 'HR_MANAGER';
+
+    this.employeeService.getEmployees(
+      this.selectedDept,
+      this.pageIndex(),
+      10,
+      isHrOrAdmin ? this.selectedRole : undefined,
+      isHrOrAdmin ? exp.min : undefined,
+      isHrOrAdmin ? exp.max : undefined,
+      isHrOrAdmin ? this.selectedSkills() : undefined
+    ).subscribe({
       next: (res) => {
         this.employees.set(res.content);
         this.totalElements.set(res.totalElements);
@@ -398,6 +705,47 @@ export class EmployeeListComponent implements OnInit {
         this.loading.set(false);
       }
     });
+  }
+
+  toggleSkillsDropdown(event: MouseEvent) {
+    event.stopPropagation();
+    this.showSkillsDropdown.update(v => !v);
+  }
+
+  toggleSkillSelection(skillId: string) {
+    this.selectedSkills.update(current => {
+      if (current.includes(skillId)) {
+        return current.filter(id => id !== skillId);
+      } else {
+        return [...current, skillId];
+      }
+    });
+  }
+
+  getSkillsSelectLabel(): string {
+    const selectedCount = this.selectedSkills().length;
+    if (selectedCount === 0) return 'All Skills';
+    if (selectedCount === 1) {
+      const firstId = this.selectedSkills()[0];
+      const s = this.allSkills().find(item => item.id === firstId);
+      return s ? s.name : '1 skill selected';
+    }
+    return `${selectedCount} skills selected`;
+  }
+
+  applyFilters() {
+    this.pageIndex.set(0);
+    this.loadEmployees();
+  }
+
+  clearFilters() {
+    this.selectedDept = '';
+    this.selectedRole = '';
+    this.selectedExperience = '';
+    this.selectedSkills.set([]);
+    this.searchQuery = '';
+    this.pageIndex.set(0);
+    this.loadEmployees();
   }
 
   applyFilter() {
@@ -439,21 +787,32 @@ export class EmployeeListComponent implements OnInit {
   }
 
   onAddEmployeeStub() {
-    alert("Stub: Employee management features are reserved. Under our build order, Milestone 1 concentrates on skill profiles.");
+    this.notificationService.info(
+      'Locked Feature',
+      'Stub: Employee management features are reserved. Under our build order, Milestone 1 concentrates on skill profiles.'
+    );
   }
 
   deleteEmployee(id: string) {
-    if (confirm('Are you sure you want to delete this employee? This will also remove their credentials and access.')) {
-      this.employeeService.deleteEmployee(id).subscribe({
-        next: () => {
-          alert('Employee deleted successfully.');
-          this.loadEmployees();
-          this.loadStats();
-        },
-        error: () => {
-          alert('Failed to delete employee. Please try again.');
-        }
-      });
-    }
+    this.confirmationService.confirm({
+      title: 'Delete Employee?',
+      message: 'Are you sure you want to delete this employee? This will also remove their credentials and access.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      type: 'danger'
+    }).then((confirmed) => {
+      if (confirmed) {
+        this.employeeService.deleteEmployee(id).subscribe({
+          next: () => {
+            this.notificationService.success('Employee Deleted', 'Employee deleted successfully.');
+            this.loadEmployees();
+            this.loadStats();
+          },
+          error: () => {
+            this.notificationService.error('Delete Failed', 'Failed to delete employee. Please try again.');
+          }
+        });
+      }
+    });
   }
 }

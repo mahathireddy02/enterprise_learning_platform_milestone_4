@@ -12,5 +12,6 @@ import java.util.UUID;
 @Repository
 public interface LearningPathProgressRepository extends JpaRepository<LearningPathProgress, LearningPathProgressId> {
     List<LearningPathProgress> findByEmployeeId(UUID employeeId);
+    void deleteByEmployeeId(UUID employeeId);
     Optional<LearningPathProgress> findByEmployeeIdAndPathId(UUID employeeId, UUID pathId);
 }

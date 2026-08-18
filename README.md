@@ -1,6 +1,6 @@
-# SkillSphere Nexus 🌌
+# Enterprise Learning Platform with Skill and Career Guidance System 🌌
 
-SkillSphere Nexus is an enterprise-grade Employee Learning, Certification & Career Development platform. It is structured as a monorepo containing 4 independent Spring Boot microservices and a single Angular 20 frontend dashboard.
+Enterprise Learning Platform with Skill and Career Guidance System is an enterprise-grade Employee Learning, Certification & Career Development platform. It is structured as a monorepo containing 4 independent Spring Boot microservices and a single Angular 20 frontend dashboard.
 
 The services share a single PostgreSQL database instance (with isolated schemas per service) and utilize a custom, stateless JWT-based authentication mechanism.
 
@@ -139,7 +139,7 @@ com.skillsphere.<service>/
 
 ## 🔐 Authentication & Security Design
 
-The security model of SkillSphere Nexus is custom, stateless, and decentralized:
+The security model of Enterprise Learning Platform with Skill and Career Guidance System is custom, stateless, and decentralized:
 
 * **JWT Issuer**: The **Skill Service** authenticates credentials and signs a JWT (HS256) with claims:
   ```json
